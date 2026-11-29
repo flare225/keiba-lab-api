@@ -86,3 +86,19 @@ test('validation failed readback exposes uncertain save without retrying',async(
  const f=await validationFixture(),broken={prepare(q){if(q.startsWith('SELECT record_json,created_at FROM lab_automatic_shadow_validation_v1'))return{bind(){return{first:async()=>null}}};return f.db.prepare(q)}};
  await assert.rejects(validateAutomaticReferences(broken,{runSha256:f.trained.runSha256,targets:f.validationTargets},Date.parse('2026-10-25T01:00:00Z')),e=>e.saveMayHaveSucceeded===true);assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM lab_automatic_shadow_validation_v1').get().n,1);f.sql.close();
 });
+
+test('inventory pages saved labels and returns verifier results without training writes',async()=>{
+ const {automaticTrainingInventory}=await import('../src/automatic-reference-training.js');
+ const {db,sql,queries}=await fixture(12,(label,prediction,i)=>{if(i===0)label.resultSha256='bad'});
+ const range={from:'2026-10-20',through:'2026-10-21'};
+ const first=await automaticTrainingInventory(db,range,clock);
+ assert.equal(first.eligible.length,9);
+ assert.equal(first.rejected.length,1);
+ assert.ok(first.nextCursor);
+ const second=await automaticTrainingInventory(db,{...range,after:first.nextCursor},clock);
+ assert.equal(second.eligible.length,2);
+ assert.equal(second.nextCursor,null);
+ assert.equal(new Set([...first.eligible,...first.rejected,...second.eligible].map(x=>x.raceKey)).size,12);
+ assert.ok(queries.every(q=>/^SELECT/.test(q)));
+ sql.close();
+});

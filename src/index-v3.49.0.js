@@ -186,6 +186,7 @@ export default {
   if(u.pathname==='/v1/lab/automatic-shadow-training'){
    const headers={'cache-control':'no-store'};
    if(!['GET','POST'].includes(request.method))return Response.json({ok:false,error:'method not allowed'},{status:405,headers});
+   if(typeof env.USER_MARK_WRITE_TOKEN!=='string'||env.USER_MARK_WRITE_TOKEN.length<24||request.headers.get('authorization')!=='Bearer '+env.USER_MARK_WRITE_TOKEN)return Response.json({ok:false,error:'authorized operator required'},{status:401,headers});
    try{
     if(request.method==='GET'&&u.searchParams.get('view')==='inventory'){
      const {searchParams:q}=u;
@@ -210,7 +211,6 @@ export default {
   if(u.pathname==='/v1/lab/pre-race-lock-disposition-audit'){
    const headers={'cache-control':'no-store'};
    if(request.method!=='GET')return Response.json({ok:false,error:'read only'},{status:405,headers});
-   if(typeof env.USER_MARK_WRITE_TOKEN!=='string'||env.USER_MARK_WRITE_TOKEN.length<24||request.headers.get('authorization')!=='Bearer '+env.USER_MARK_WRITE_TOKEN)return Response.json({ok:false,error:'authorized operator required'},{status:401,headers});
    try{
     const result=await runWithScheduledReadBudget(env.DB,db=>preRaceLockDispositionAudit(db,{from:u.searchParams.get('from')||undefined,through:u.searchParams.get('through')||undefined}),Date.now,'learning');
     if(result.status==='paused')return Response.json({ok:false,error:'audit paused by existing learning read budget'},{status:503,headers});

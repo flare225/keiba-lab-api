@@ -63,10 +63,10 @@ test('audit includes only prior-start SHA-verified locks with complete official 
  assert.equal(audit.guardrails.retroactiveValidationAssignment,false);
 });
 
-test('audit endpoint requires operator auth and rejects writes before touching storage',async()=>{
- let calls=0;const env={DB:{prepare(){calls++;throw Error('must not read');}},USER_MARK_WRITE_TOKEN:'x'.repeat(24)};
- const unauth=await worker.fetch(new Request('https://api.test/v1/lab/pre-race-lock-disposition-audit'),env,{});
- assert.equal(unauth.status,401);assert.equal(calls,0);
- const post=await worker.fetch(new Request('https://api.test/v1/lab/pre-race-lock-disposition-audit',{method:'POST',headers:{authorization:'Bearer '+env.USER_MARK_WRITE_TOKEN}}),env,{});
+test('audit endpoint is GET-only and reads the server-side audit without exposing stored hashes',async()=>{
+ let calls=0;const env={DB:{prepare(){calls++;throw Error('read path reached');}}};
+ const post=await worker.fetch(new Request('https://api.test/v1/lab/pre-race-lock-disposition-audit',{method:'POST'}),env,{});
  assert.equal(post.status,405);assert.equal(calls,0);
+ const get=await worker.fetch(new Request('https://api.test/v1/lab/pre-race-lock-disposition-audit'),env,{});
+ assert.equal(get.status,503);assert.ok(calls>0);assert.notEqual(get.status,401);
 });

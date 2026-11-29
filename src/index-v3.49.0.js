@@ -14,7 +14,7 @@ import {scheduledEvidenceEvaluation} from './evidence-evaluation-queue.js';
 import {readProvisionalPrediction,saveProvisionalPrediction} from './provisional-prediction-snapshots.js';
 import {provisionalExpectedPrediction,repairStoredProgramConditions} from './provisional-expected-prediction.js';
 import {validateAutomaticReferences,readAutomaticValidation,validateAutomaticValidationInput} from './automatic-reference-validation.js';
-import {trainAutomaticReferences,readAutomaticTraining,validateAutomaticTrainingInput,automaticTrainingInventory} from './automatic-reference-training.js';
+import {trainAutomaticReferences,readAutomaticTraining,validateAutomaticTrainingInput,automaticTrainingInventory,automaticTrainingSummary} from './automatic-reference-training.js';
 import {readPrecardRaceState,PRECARD_STATE_PATHS} from './precard-race-state.js';
 import {PREVIEW_GUARDS} from './expected-runner-preview-v3.30.0.js';
 import {readAutomaticLearningCandidate,labelAutomaticPrediction,scheduledAutomaticCandidates} from './automatic-learning-candidates.js';
@@ -197,6 +197,15 @@ export default {
     const result=await runWithScheduledReadBudget(env.DB,db=>trainAutomaticReferences(db,input),Date.now,'learning');
     return Response.json({...result,version:VERSION},{headers,status:result.status==='paused'?503:200});
    }catch(e){return Response.json({ok:false,error:String(e.message||e),...(e.saveMayHaveSucceeded?{saveMayHaveSucceeded:true,retryWrite:false}:{})},{status:e.saveMayHaveSucceeded?503:409,headers});}
+  }
+  if(u.pathname==='/v1/lab/automatic-shadow-training-summary'){
+   const headers={'cache-control':'no-store'};
+   if(request.method!=='GET')return Response.json({error:'read only'},{status:405,headers});
+   try{
+    const result=await runWithScheduledReadBudget(env.DB,automaticTrainingSummary,Date.now,'learning');
+    if(result.status==='paused')return Response.json({error:'summary paused'},{status:503,headers});
+    return Response.json(result,{headers});
+   }catch{return Response.json({error:'summary unavailable'},{status:503,headers});}
   }
   if(u.pathname==='/v1/lab/automatic-shadow-validation'){
    const headers={'cache-control':'no-store'};

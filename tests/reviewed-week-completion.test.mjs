@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {runFocusedScheduled,focusedRaceTarget,focusScheduleState} from '../src/focused-race-completion.js';
+import {runFocusedScheduled,focusedRaceTarget,focusScheduleState,preparationRaceTargets} from '../src/focused-race-completion.js';
 const primary={date:'2026-11-23',venue:'東京',raceNo:11,expiresAt:'2026-11-23T15:25:00+09:00'};
 const mains=['2026-11-21','2026-11-22','2026-11-23'].flatMap(date=>['東京','京都','福島'].map(venue=>({...primary,date,venue,expiresAt:date+'T15:00:00+09:00'}))).filter(t=>t.date!==primary.date||t.venue!==primary.venue);
 const env={DB:{},LAB_SAVED_AUTOMATIC_LOCK:'true',LAB_COMPLETION_MAIN_TARGETS:JSON.stringify(mains),LAB_COMPLETION_PREPARATION_TARGETS:JSON.stringify(mains)};
@@ -31,12 +31,14 @@ test('only unexpired reviewed targets get forecasts and only ended targets get o
  for(let i=0;i<9;i++)await runFocusedScheduled(event,env,primary,{now:()=>stamp+i*360000,readiness:async()=>({ok:true,remainingHorses:0,unverifiedStoredHorses:0}),predict:async(_,n,t)=>assert.equal(t.date,'2026-11-23'),seal:async()=>{},coordinate:async(e,v,o)=>o.jobs.results({}),outcomes:async(_,t)=>{seen.push(t);assert.equal(focusScheduleState(t,event,stamp),'outcomes');return{externalRequests:0}}});
  assert(seen.length>0);assert(seen.every(t=>t.date!=='2026-11-23'));
 });
-test('release configuration contains exactly the four officially reviewed weekend mains, preserving cutoff and scope',()=>{
- const text=fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');const get=k=>JSON.parse(JSON.parse(text.split('\n').find(l=>l.includes('"'+k+'"')).trim().replace(/,$/,'').split(/:\s(.+)/s)[1]));
- const p=focusedRaceTarget(JSON.stringify(get('LAB_COMPLETION_FOCUS'))),m=get('LAB_COMPLETION_MAIN_TARGETS');
- assert.deepEqual(new Set([p,...m].map(key)),new Set(['2026-11-28:東京:11','2026-11-28:京都:11','2026-11-29:東京:12','2026-11-29:京都:12']));
- assert.deepEqual(get('LAB_COMPLETION_PREPARATION_TARGETS'),m);assert.equal(key(p),'2026-11-29:京都:12');
- assert.deepEqual(Object.fromEntries([p,...m].map(t=>[key(t),new Date(t.expiresAt).toISOString()])),{'2026-11-29:京都:12':'2026-11-29T07:10:00.000Z','2026-11-28:東京:11':'2026-11-28T06:20:00.000Z','2026-11-28:京都:11':'2026-11-28T06:35:00.000Z','2026-11-29:東京:12':'2026-11-29T06:35:00.000Z'});
+test('release configuration activates exactly the two approved December mains',()=>{
+ const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ const p=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS),m=JSON.parse(vars.LAB_COMPLETION_MAIN_TARGETS);
+ assert.equal(key(p),'2026-12-06:中京:11');
+ assert.equal(p.expiresAt,'2026-12-06T06:35:00.000Z');
+ assert.deepEqual(m,[{date:'2026-12-05',venue:'阪神',raceNo:11,expiresAt:'2026-12-05T15:25:00+09:00'}]);
+ assert.deepEqual(JSON.parse(vars.LAB_COMPLETION_PREPARATION_TARGETS),m);
+ assert.deepEqual(preparationRaceTargets(vars.LAB_COMPLETION_PREPARATION_TARGETS,p,Date.parse('2026-11-29T22:00:00+09:00')).map(key),['2026-12-05:阪神:11']);
 });
 
 test('one natural history slot skips only no-op program deferrals and keeps race checkpoints separate',async()=>{

@@ -25,3 +25,39 @@ UPCOMING_REVIEWED_ROSTERS.push({naturalPreparation:true,snapshotId:'netkeiba-ten
  sourceText:'11月1日 東京 天皇賞（秋）候補17頭。netkeiba独自想定・出走未確定。記事公開2026-10-16 18:35 JST。10/28に記事実名とリンク先プロフィールを照合。年齢はプロフィール生年と対象年から照合。JRA公式確定名簿ではない。元HTML未保存、この記録SHAは元HTML SHAではない。騎手・枠馬番・記事印・記事成績は採点へ転記しない。\n'+runners.map(r=>r.horseName+' '+r.age+'歳').join('\n')+'\n'+additionalTenno.map(([name,age,id])=>name+' '+age+'歳 https://own.netkeiba.com/db/horse.html?id='+id).join('\n'),
  runners:[...runners,...additionalTenno.map(([horseName,age])=>({horseName,age}))]
 }});
+
+// December 5 Naruo Kinen. Netkeiba's published list is explicitly an
+// unconfirmed expected lineup; the JRA special-registration roster is not yet
+// available at review time. Horse numbers, frames, and jockey guesses are not
+// carried into LABO. Ages were checked against the linked horse profiles.
+const naruoEntries=[
+ ['ガイアメンテ',5,'2021105808'],['キープカルム',5,'2021105119'],['ゴンバデカーブース',5,'2021104825'],
+ ['サトノシャイニング',4,'2022101420'],['サフィラ',5,'2021105541'],['ジャスティンビスタ',3,'2023102807'],
+ ['ショウナンマグマ',7,'2019104998'],['ゾロアストロ',3,'2023106850'],['デビットバローズ',7,'2019104878'],
+ ['ファーヴェント',5,'2021104893'],['ブエナオンダ',5,'2021105454'],['ホウオウビスケッツ',6,'2020103941'],
+ ['メイショウハチコウ',3,'2023102039'],['ヤマニンブークリエ',4,'2022106611'],['レガーロデルシエロ',5,'2021105661'],
+ ['レディネス',4,'2022104416'],['ロードデルレイ',6,'2020100157'],['ロングラン',8,'2018104708']
+];
+const naruoRunners=naruoEntries.map(([horseName,age])=>({horseName,age}));
+UPCOMING_REVIEWED_ROSTERS.push({naturalPreparation:true,snapshotId:'netkeiba-naruo-20261205-expected-20261129-v1',record:{
+ date:'2026-12-05',venue:'阪神',raceNo:11,raceName:'鳴尾記念',provider:'netkeiba',kind:'expected-runners',
+ sourceUrl:'https://news.netkeiba.com/?no=349931&pid=news_view',
+ observedAt:'2026-11-29T12:00:00.000Z',rosterCoverage:{observedRunnerCount:18,declaredRunnerCount:18,complete:true},
+ sourceText:'netkeiba 2026年11月27日18:25公開「鳴尾記念想定馬・騎手」から想定18頭を転記。記事自身がnetkeiba独自想定で確定情報ではない・変更の可能性ありと明記。JRA公式の特別登録名簿は未確認であり、正式出走馬・枠番・馬番ではない。馬齢は2026年11月29日に同馬プロフィールの生年を照合して2026年基準で記録。騎手・予想印・人気は取り込まない。元記事HTML・プロフィールHTMLは保存しておらず、この記録SHAは原典HTMLのSHAではない。\n'+naruoEntries.map(([name,age,id])=>`${name} ${age}歳 https://db.netkeiba.com/horse/${id}/`).join('\n'),runners:naruoRunners
+}});
+
+// December 6 Champions Cup. JRA's November 23 special-registration PDF is a
+// complete registration snapshot (19 registered, 16 places), not a final card.
+const championsEntries=[
+ ['ルヴァレドクール',4],['ロードクロンヌ',5],['ウィルソンテソーロ',7],['ミッキーファイト',5],
+ ['ダブルハートボンド',5],['シルバーレシオ',3],['テンカジョウ',5],['ヴァルツァーシャル',7],
+ ['ダノンフィーゴ',4],['ムルソー',5],['ラムジェット',5],['ペリエール',6],['パイロマンサー',3],
+ ['バトルクライ',7],['ドンインザムード',4],['カズタンジャー',5],['ハピ',7],['ヘニーガイスト',4],['リビアングラス',6]
+];
+const championsRunners=championsEntries.map(([horseName,age])=>({horseName,age}));
+UPCOMING_REVIEWED_ROSTERS.push({naturalPreparation:true,snapshotId:'jra-champions-cup-20261206-registration-20261123-v1',record:{
+ date:'2026-12-06',venue:'中京',raceNo:11,raceName:'チャンピオンズカップ',provider:'JRA',kind:'special-registration',
+ sourceUrl:'https://www.jra.go.jp/keiba/tokubetsu/pdf/2026/cc.pdf',
+ observedAt:'2026-11-29T12:00:00.000Z',rosterCoverage:{observedRunnerCount:19,declaredRunnerCount:19,complete:true},
+ sourceText:'JRA 出走馬決定順一覧（特別登録）2026年11月23日発表。2026年第4回中京第2日第11競走・チャンピオンズカップ（GI）ダート1800m、特別登録19頭、出走可能16頭。これは登録馬一覧であり正式出走馬・枠番・馬番ではない。PDFテキスト抽出で「ヴァルアーシャル」と読める箇所は、同じJRA公式の特別登録レーティング順位ページの表記「ヴァルツァーシャル」と照合し、この名称を採用。優先順位・賞金・斤量・記事評価は予想特徴に転記しない。元PDFは保存しておらず、この記録SHAは原典PDFのSHAではない。\n'+championsEntries.map(([name,age])=>`${name} ${age}歳`).join('\n')+'\nJRA公式レーティング照合: https://www.jra.go.jp/news/tokubetsu/2026cc.html',runners:championsRunners
+}});

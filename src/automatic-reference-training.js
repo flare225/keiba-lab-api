@@ -61,3 +61,25 @@ export async function readVerifiedAutomaticExample(db,t){
   if(!training.some(r=>r.finish===1)||pairwiseConcordance(training,BASE_WEIGHTS)===null)throw Error('勝馬を含む比較可能な結果が必要です。');
  return{label,original,rows:training,evidence:{raceKey:`${t.date}:${t.venue}:${t.raceNo}`,predictionSha256:label.predictionSha256,resultSha256:label.resultSha256,labelSha256:saved.labelSha256}};
 }
+
+// Read one bounded page of stored labels through the same verifier used by fitting.
+export async function automaticTrainingInventory(db,{from,through,after=null},now=Date.now()){
+ const today=jstDay(now);
+ if(!validDate(from)||!validDate(through)||from>through||through>=today||
+    Date.parse(through)-Date.parse(from)>31*86400000||
+    (after!==null&&(!/^20\d{2}-\d{2}-\d{2}:[^:]{1,12}:(?:[1-9]|1[0-2])$/.test(after)||after.slice(0,10)<from||after.slice(0,10)>through)))
+  throw Error('過去31日以内の範囲と有効なカーソルを指定してください。');
+ const rows=(await db.prepare('SELECT race_key FROM lab_automatic_learning_candidates_v1 WHERE race_key>=? AND race_key<? AND race_key>? ORDER BY race_key LIMIT 11').bind(from+':',through+';',after??'').all()).results||[];
+ const eligible=[], rejected=[];
+ for(const {race_key:key} of rows.slice(0,10)){
+  const [date,venue,raceNo]=key.split(':');
+  try{
+   const x=await readVerifiedAutomaticExample(db,{date,venue,raceNo:Number(raceNo)});
+   eligible.push({...x.evidence,date,modelVersion:x.label.modelVersion});
+  }catch(e){
+   if(e.d1DailyReadLimit||!/^独立事前予想と公式結果|^自動学習候補のハッシュ|^自動事前予想|^公式結果のSHA|^独立事前評価の由来|^保存時の特徴量|^公式結果ラベル|^勝馬を含む/.test(e.message))throw e;
+   rejected.push({raceKey:key,reason:e.message});
+  }
+ }
+ return{ok:true,eligible,rejected,nextCursor:rows.length>10?rows[9].race_key:null,externalRequests:0};
+}

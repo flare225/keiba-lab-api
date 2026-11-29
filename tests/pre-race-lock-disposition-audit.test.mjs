@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sha256} from '../src/card-evidence.js';
 import {hash as experimentHash,EXPERIMENT} from '../src/learning-experiment-v3.40.0.js';
-import {preRaceLockDispositionAudit} from '../src/pre-race-lock-disposition-audit.js';
+import {candidateDispositionReason,preRaceLockDispositionAudit} from '../src/pre-race-lock-disposition-audit.js';
 import worker from '../src/index-v3.49.0.js';
 
 const raceKey='2026-11-29:東京:12';
@@ -63,10 +63,20 @@ test('audit includes only prior-start SHA-verified locks with complete official 
  assert.equal(audit.guardrails.retroactiveValidationAssignment,false);
 });
 
-test('audit endpoint is GET-only and reads the server-side audit without exposing stored hashes',async()=>{
- let calls=0;const env={DB:{prepare(){calls++;throw Error('read path reached');}}};
- const post=await worker.fetch(new Request('https://api.test/v1/lab/pre-race-lock-disposition-audit',{method:'POST'}),env,{});
+test('audit endpoint is GET-only and can read stored counts without exposing an operator token',async()=>{
+ let calls=0;const env={DB:{prepare(){calls++;throw Error('must not read');}},USER_MARK_WRITE_TOKEN:'x'.repeat(24)};
+ const post=await worker.fetch(new Request('https://api.test/v1/lab/pre-race-lock-disposition-audit',{method:'POST',headers:{authorization:'Bearer '+env.USER_MARK_WRITE_TOKEN}}),env,{});
  assert.equal(post.status,405);assert.equal(calls,0);
  const get=await worker.fetch(new Request('https://api.test/v1/lab/pre-race-lock-disposition-audit'),env,{});
  assert.equal(get.status,503);assert.ok(calls>0);assert.notEqual(get.status,401);
+});
+
+test('candidate comparison distinguishes a missing same-model lock from a lock after official start',async()=>{
+ const candidate={modelVersion:'existing-safe-core-1.5-recent-three-v1',raceKey,predictionSha256:'b'.repeat(64)};
+ assert.equal(await candidateDispositionReason(candidate,[],new Map(),new Set()),'no-same-model-lock');
+ const late=lock(candidate.modelVersion,'2026-11-29T07:20:00.000Z',true);
+ late.seal_id=9;late.metadata_sealed_at=late.sealed_at;late.snapshot_sha256=await sha256(late.snapshot_json);
+ assert.equal(await candidateDispositionReason(candidate,[late],new Map(),new Set()),'prediction-sha-not-verified');
+ candidate.predictionSha256=late.snapshot_sha256;
+ assert.equal(await candidateDispositionReason(candidate,[late],new Map(),new Set()),'lock-at-or-after-official-start');
 });

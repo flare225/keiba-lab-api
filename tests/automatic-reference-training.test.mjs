@@ -1,6 +1,6 @@
 import {validateAutomaticReferences,readAutomaticValidation} from '../src/automatic-reference-validation.js';
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';
-import {trainAutomaticReferences,readAutomaticTraining,automaticTrainingProtocol} from '../src/automatic-reference-training.js';
+import {trainAutomaticReferences,readAutomaticTraining,automaticTrainingProtocol,automaticTrainingSummary} from '../src/automatic-reference-training.js';
 import {AUTOMATIC_COHORT} from '../src/automatic-learning-candidates.js';
 import {sha256} from '../src/card-evidence.js';
 import worker from '../src/index-v3.49.0.js';
@@ -101,4 +101,27 @@ test('inventory pages saved labels and returns verifier results without training
  assert.equal(new Set([...first.eligible,...first.rejected,...second.eligible].map(x=>x.raceKey)).size,12);
  assert.ok(queries.every(q=>/^SELECT/.test(q)));
  sql.close();
+});
+
+test('summary groups every saved label by model and exposes counts only',async()=>{
+ const {db,sql,queries}=await fixture(30,(label,prediction,i)=>{if(i===0)label.resultSha256='bad';},i=>i%2===0?'model-A':'model-B');
+ const summary=await automaticTrainingSummary(db);
+ assert.deepEqual(summary.models,[
+  {modelVersion:'model-A',savedTotal:15,eligibleCount:14,excludedCount:1,eligibleRaceDays:2,exclusionReasons:{'result-sha':1}},
+  {modelVersion:'model-B',savedTotal:15,eligibleCount:15,excludedCount:0,eligibleRaceDays:2,exclusionReasons:{}}
+ ]);
+ assert.ok(queries.every(q=>/^SELECT/.test(q)));
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'lab_automatic_shadow_%'").get().n,0);
+ sql.close();
+});
+
+test('production summary route needs no inventory bearer and never returns candidate identifiers or hashes',async()=>{
+ const {db,sql}=await fixture(2),previous=Date.now;Date.now=()=>clock;
+ try{
+  const response=await worker.fetch(new Request('https://api.test/v1/lab/automatic-shadow-training-summary'),{DB:db},{}),body=await response.json();
+  assert.equal(response.status,200,JSON.stringify(body));assert.equal(body.models[0].savedTotal,2);
+  const serialized=JSON.stringify(body);assert.ok(!serialized.includes('2026-10-20:'));assert.ok(!serialized.includes('predictionSha256'));assert.ok(!serialized.includes('resultSha256'));assert.ok(!serialized.includes('a'.repeat(64)));
+  assert.ok(sql.prepare("SELECT rows_read FROM lab_scheduled_read_lanes WHERE lane='learning'").get().rows_read>0);
+  const method=await worker.fetch(new Request('https://api.test/v1/lab/automatic-shadow-training-summary',{method:'POST'}),{DB:db},{});assert.equal(method.status,405);
+ }finally{Date.now=previous;sql.close();}
 });

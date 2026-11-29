@@ -83,3 +83,52 @@ export async function automaticTrainingInventory(db,{from,through,after=null},no
  }
  return{ok:true,eligible,rejected,nextCursor:rows.length>10?rows[9].race_key:null,externalRequests:0};
 }
+
+const SUMMARY_EXCLUSION_REASONS=Object.freeze([
+ ['自動学習候補のハッシュ','candidate-record-hash'],
+ ['自動事前予想と学習候補の対応','prediction-linkage'],
+ ['独立事前予想と公式結果の検証済み学習候補','prediction-or-candidate-missing'],
+ ['公式結果のSHA','result-sha'],
+ ['独立事前評価の由来・全馬対応','runner-coverage-or-provenance'],
+ ['保存時の特徴量・順位・スコア','prediction-feature-mismatch'],
+ ['公式結果ラベルの形式','invalid-result-label'],
+ ['勝馬を含む比較可能な結果','no-comparable-winner'],
+]);
+
+// Aggregate saved labels in the Worker. Candidate keys and evidence hashes remain internal.
+// Eligible race days are counted from examples accepted by the exact training verifier.
+export async function automaticTrainingSummary(db){
+ let saved;
+ try{saved=(await db.prepare(`SELECT race_key,record_json FROM lab_automatic_learning_candidates_v1 ORDER BY race_key`).all()).results||[];}
+ catch(e){if(/no such table/i.test(String(e)))return{models:[]};throw e;}
+ const groups=new Map();
+ const groupFor=modelVersion=>{
+  const key=typeof modelVersion==='string'&&modelVersion.trim()?modelVersion:'unknown';
+  if(!groups.has(key))groups.set(key,{modelVersion:key,savedTotal:0,eligibleCount:0,eligibleDays:new Set(),exclusionReasons:{}});
+  return groups.get(key);
+ };
+ for(const row of saved){
+  let record=null;try{record=JSON.parse(row.record_json);}catch{}
+  const group=groupFor(record?.modelVersion);group.savedTotal++;
+  const parts=String(row.race_key||'').split(':');
+  if(parts.length!==3||!validDate(parts[0])||!parts[1]||!/^([1-9]|1[0-2])$/.test(parts[2])){
+   group.exclusionReasons['invalid-race-key']=(group.exclusionReasons['invalid-race-key']||0)+1;continue;
+  }
+  const [date,venue,raceNo]=parts;
+  try{
+   const example=await readVerifiedAutomaticExample(db,{date,venue,raceNo:Number(raceNo)});
+   if(example.label.modelVersion!==group.modelVersion)throw Error('自動事前予想と学習候補の対応が一致しません。');
+   group.eligibleCount++;group.eligibleDays.add(date);
+  }catch(e){
+   if(e.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(String(e)))throw e;
+   const message=String(e?.message||e),matched=SUMMARY_EXCLUSION_REASONS.find(([prefix])=>message.startsWith(prefix));
+   if(!matched)throw e;
+   const reason=matched[1];group.exclusionReasons[reason]=(group.exclusionReasons[reason]||0)+1;
+  }
+ }
+ return{models:[...groups.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)).map(g=>({
+  modelVersion:g.modelVersion,savedTotal:g.savedTotal,eligibleCount:g.eligibleCount,
+  excludedCount:g.savedTotal-g.eligibleCount,eligibleRaceDays:g.eligibleDays.size,
+  exclusionReasons:Object.fromEntries(Object.entries(g.exclusionReasons).sort(([a],[b])=>a.localeCompare(b)))
+ }))};
+}

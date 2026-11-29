@@ -14,6 +14,16 @@ const startMs=(date,time)=>{const m=/^(\d{1,2}):(\d{2})$/.exec(String(time||''))
 const snapshotRunners=s=>Array.isArray(s?.runners)?s.runners:Array.isArray(s?.referenceAssessment?.allRunners)?s.referenceAssessment.allRunners:null;
 const runnerIdentity=r=>({horseNo:Number(r?.horseNo??r?.horse_no),horseName:String(r?.horseName??r?.horse_name??'')});
 const terminal=new Set(['scratched','excluded','did-not-finish','disqualified']);
+const candidateRejectionPrefixes=Object.freeze([
+ ['自動学習候補のハッシュ','candidate-record-hash'],
+ ['自動事前予想と学習候補の対応','prediction-linkage'],
+ ['独立事前予想と公式結果の検証済み学習候補','prediction-or-candidate-missing'],
+ ['公式結果のSHA','result-sha'],
+ ['独立事前評価の由来・全馬対応','runner-coverage-or-provenance'],
+ ['保存時の特徴量・順位・スコア','prediction-feature-mismatch'],
+ ['公式結果ラベルの形式','invalid-result-label'],
+ ['勝馬を含む比較可能な結果','no-comparable-winner'],
+]);
 
 async function optionalRows(db,sql){try{return(await db.prepare(sql).all()).results||[]}catch(e){if(/no such table/i.test(String(e)))return[];throw e}}
 
@@ -102,15 +112,93 @@ async function automaticTrainingKeys(db,locks,resultsByKey){
  return{keys,reasons};
 }
 
+export async function candidateDispositionReason(candidate,locks,resultsByKey,qualifiedKeys){
+ const identity=`${candidate.modelVersion}\n${candidate.raceKey}\n${candidate.predictionSha256}`;
+ if(qualifiedKeys.has(identity))return null;
+ const matches=locks.filter(l=>l.race_key===candidate.raceKey&&l.model_version===candidate.modelVersion);
+ if(!matches.length)return'no-same-model-lock';
+ for(const row of matches){
+  if(!row.seal_id)return'prospective-seal-missing';
+  if(row.sealed_at!==row.metadata_sealed_at)return'seal-timestamp-mismatch';
+  let snapshot;try{snapshot=JSON.parse(row.snapshot_json)}catch{return'prediction-sha-not-verified';}
+  const digestOk=!!row.snapshot_sha256&&row.snapshot_sha256===candidate.predictionSha256&&await sha256(row.snapshot_json)===row.snapshot_sha256;
+  if(!digestOk)return'prediction-sha-not-verified';
+  const key=parseKey(row.race_key),start=startMs(row.race_date,row.start_time);
+  if(!key||!start||!row.program_url)return'official-start-unverified';
+  if(!/^https:\/\/(www\.)?jra\.(go\.jp|jp)\//.test(row.program_url))return'official-program-unverified';
+  if(Date.parse(row.sealed_at)>=start)return'lock-at-or-after-official-start';
+  const lock={...row,snapshot,runner_count:Number(row.runner_count)};
+  if(!resultReconciled(lock,resultsByKey.get(row.race_key)||[]))return'official-results-not-reconciled';
+ }
+ return'model-prediction-lock-mismatch';
+}
+
+async function readCandidateComparison(db,{from,through,automaticTraining,qualified}){
+ let rows=[];
+ try{rows=(await db.prepare(`SELECT race_key,record_json FROM lab_automatic_learning_candidates_v1
+  WHERE race_key>=? AND race_key<? ORDER BY race_key LIMIT ?`).bind(`${from}:`,`${through};`,LIMIT+1).all()).results||[];}
+ catch(e){if(!/no such table/i.test(String(e)))throw e;}
+ if(rows.length>LIMIT)throw Error('保存済候補が上限を超えたため監査期間を分割してください。');
+ const candidates=[],groups=new Map();
+ for(const row of rows){
+  let record;try{record=JSON.parse(row.record_json)}catch{continue;}
+  const modelVersion=typeof record?.modelVersion==='string'&&record.modelVersion.trim()?record.modelVersion:'unknown';
+  const group=groups.get(modelVersion)||{modelVersion,savedCount:0,usableCount:0,usableDays:new Set(),unmatched:[]};
+  group.savedCount++;groups.set(modelVersion,group);
+  const key=parseKey(row.race_key);
+  if(!key||record.raceKey!==row.race_key)continue;
+  try{
+   const example=await readVerifiedAutomaticExample(db,key);
+   if(example.label.modelVersion!==modelVersion)continue;
+   const identity=`${modelVersion}\n${row.race_key}\n${example.evidence.predictionSha256}`;
+   candidates.push({modelVersion,raceKey:row.race_key,predictionSha256:example.evidence.predictionSha256,date:key.date,identity});
+   group.usableCount++;group.usableDays.add(key.date);
+  }catch(e){
+   const message=String(e.message||e);
+   if(e.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(message))throw e;
+   if(!candidateRejectionPrefixes.some(([prefix])=>message.startsWith(prefix)))throw e;
+  }
+ }
+ const raceKeys=[...new Set(candidates.map(x=>x.raceKey))];
+ const locks=[];
+ if(raceKeys.length){
+  const raw=(await db.prepare(`SELECT l.id lock_id,l.race_key,l.model_version,l.track_condition,l.seal_kind,l.snapshot_json,l.sealed_at,
+   s.id seal_id,s.snapshot_sha256,s.runner_count,s.sealed_at metadata_sealed_at,
+   r.race_date,r.runner_count official_runner_count,p.start_time,p.source_url program_url
+   FROM lab_model_locks l LEFT JOIN lab_prospective_seals s ON s.race_key=l.race_key AND s.model_version=l.model_version AND s.track_condition=l.track_condition AND s.seal_kind=l.seal_kind
+   LEFT JOIN jra_races r ON r.race_key=l.race_key
+   LEFT JOIN jra_race_program p ON p.race_date=r.race_date AND p.venue=r.venue AND p.race_no=r.race_no
+   WHERE l.race_key IN (SELECT value FROM json_each(?)) ORDER BY l.model_version,l.race_key,l.sealed_at`).bind(JSON.stringify(raceKeys)).all()).results||[];
+  locks.push(...raw);
+ }
+ const lockRaceKeys=[...new Set(locks.map(x=>x.race_key))];
+ const lockResults=lockRaceKeys.length?((await db.prepare(`SELECT race_key,horse_no,horse_name,finish_position,finish_status,source_url,source_sha256
+  FROM lab_race_result_details WHERE race_key IN (SELECT value FROM json_each(?)) ORDER BY race_key,horse_no`).bind(JSON.stringify(lockRaceKeys)).all()).results||[]):[];
+ const resultsByKey=new Map();for(const r of lockResults){const a=resultsByKey.get(r.race_key)||[];a.push(r);resultsByKey.set(r.race_key,a)}
+ const qualifiedKeys=new Set(qualified.map(x=>`${x.model_version}\n${x.race_key}\n${x.prediction_sha256}`));
+ for(const candidate of candidates){
+  const group=groups.get(candidate.modelVersion);
+  const reason=await candidateDispositionReason(candidate,locks,resultsByKey,qualifiedKeys);
+  if(reason)group.unmatched.push({raceKey:candidate.raceKey,reason});
+ }
+ return{savedCount:rows.length,models:[...groups.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)).map(g=>({
+  modelVersion:g.modelVersion,savedCandidateCount:g.savedCount,usableCandidateCount:g.usableCount,
+  usableRaceDays:g.usableDays.size,preStartLockAndResultsCount:g.usableCount-g.unmatched.length,
+  outsidePreStartLockAndResultsCount:g.unmatched.length,
+  outsideReasons:Object.fromEntries([...g.unmatched.reduce((m,x)=>m.set(x.reason,(m.get(x.reason)||0)+1),new Map())].sort(([a],[b])=>a.localeCompare(b))),
+  outsidePreStartLockAndResults:g.unmatched.sort((a,b)=>a.raceKey.localeCompare(b.raceKey))
+ }))};
+}
+
 async function legacyTrainingEligibility(locks){
  const legacy=locks.filter(x=>x.model_version===LEARNING_POLICY.modelVersion);
  const eligible=new Set(),excluded=new Map();
  for(const lock of legacy){
   const runners=snapshotRunners(lock.snapshot)||[],ranks=runners.map(r=>Number(r.rank));
   const snapshotMatches=lock.snapshot.race?.raceKey===lock.race_key&&lock.snapshot.race?.trackCondition===lock.track_condition&&lock.snapshot.sealKind===lock.seal_kind&&lock.snapshot.quality?.validationCreditEligible===true&&lock.snapshot.quality?.outcomeCountAtSeal===0&&lock.snapshot.quality?.targetResultUsed!==true&&lock.snapshot.quality?.humanMarksUsed!==true;
+  const futureLockMatches=lock.seal_kind==='prospective-holdout'&&Number(lock.future_day_lock)===1&&Number(lock.outcome_count_at_seal)===0&&jstDay(Date.parse(lock.sealed_at))<lock.race_date;
   const fullRankPool=runners.length===Number(lock.runner_count)&&ranks.every(n=>Number.isInteger(n)&&n>=1&&n<=runners.length)&&new Set(ranks).size===runners.length;
   const featureReady=fullRankPool&&runners.every(r=>Object.values(r.components||{}).filter(v=>typeof v==='number'&&Number.isFinite(v)).length>=2);
-  const futureLockMatches=lock.seal_kind==='prospective-holdout'&&Number(lock.future_day_lock)===1&&Number(lock.outcome_count_at_seal)===0&&jstDay(Date.parse(lock.sealed_at))<lock.race_date;
   if(snapshotMatches&&futureLockMatches&&featureReady)eligible.add(lock.race_key);else excluded.set(lock.race_key,!snapshotMatches?'sealed-snapshot-provenance-mismatch':!futureLockMatches?'not-eligible-as-future-day-training-lock':'sealed-features-insufficient');
  }
  return{eligible,excluded};
@@ -150,6 +238,7 @@ export async function preRaceLockDispositionAudit(db,{from='2016-01-01',through}
  for(const lock of candidateLocks){if(resultReconciled(lock,resultsByKey.get(lock.race_key)||[]))qualified.push(lock)}
  base.officialResultsReconciled=qualified.length;
  const validations=await validationManifestMembership(db,resultsByKey),automaticTraining=await automaticTrainingKeys(db,qualified,resultsByKey),legacy=await legacyTrainingEligibility(qualified);
+ const candidateComparison=await readCandidateComparison(db,{from,through,qualified});
  const groups=new Map();
  for(const lock of qualified){
   const version=lock.model_version,key=`${version}\n${lock.race_key}\n${lock.prediction_sha256}`;
@@ -164,5 +253,5 @@ export async function preRaceLockDispositionAudit(db,{from='2016-01-01',through}
   g.counts[classification==='validation-counted'?'validationCounted':classification==='training-usable'?'trainingUsable':'neither']++;
   if(classification==='neither')g.neitherReasons[reason]=(g.neitherReasons[reason]||0)+1;
  }
- return{from,through,scopeCounts:base,models:[...groups.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)).map(g=>({...g,races:g.races.sort((a,b)=>a.raceKey.localeCompare(b.raceKey)),neitherReasons:Object.fromEntries(Object.entries(g.neitherReasons).sort(([a],[b])=>a.localeCompare(b)))})),guardrails:{readOnly:true,retroactiveValidationAssignment:false,trainingExecuted:false,candidateSupplementation:false,hashesAndCandidateBodiesOmitted:true}};
+ return{from,through,scopeCounts:base,models:[...groups.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)).map(g=>({...g,races:g.races.sort((a,b)=>a.raceKey.localeCompare(b.raceKey)),neitherReasons:Object.fromEntries(Object.entries(g.neitherReasons).sort(([a],[b])=>a.localeCompare(b)))})),candidateComparison,guardrails:{readOnly:true,retroactiveValidationAssignment:false,trainingExecuted:false,candidateSupplementation:false,hashesAndCandidateBodiesOmitted:true}};
 }

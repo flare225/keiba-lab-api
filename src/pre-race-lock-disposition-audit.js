@@ -110,7 +110,8 @@ async function legacyTrainingEligibility(locks){
   const snapshotMatches=lock.snapshot.race?.raceKey===lock.race_key&&lock.snapshot.race?.trackCondition===lock.track_condition&&lock.snapshot.sealKind===lock.seal_kind&&lock.snapshot.quality?.validationCreditEligible===true&&lock.snapshot.quality?.outcomeCountAtSeal===0&&lock.snapshot.quality?.targetResultUsed!==true&&lock.snapshot.quality?.humanMarksUsed!==true;
   const fullRankPool=runners.length===Number(lock.runner_count)&&ranks.every(n=>Number.isInteger(n)&&n>=1&&n<=runners.length)&&new Set(ranks).size===runners.length;
   const featureReady=fullRankPool&&runners.every(r=>Object.values(r.components||{}).filter(v=>typeof v==='number'&&Number.isFinite(v)).length>=2);
-  if(snapshotMatches&&featureReady)eligible.add(lock.race_key);else excluded.set(lock.race_key,!snapshotMatches?'sealed-snapshot-provenance-mismatch':'sealed-features-insufficient');
+  const futureLockMatches=lock.seal_kind==='prospective-holdout'&&Number(lock.future_day_lock)===1&&Number(lock.outcome_count_at_seal)===0&&jstDay(Date.parse(lock.sealed_at))<lock.race_date;
+  if(snapshotMatches&&futureLockMatches&&featureReady)eligible.add(lock.race_key);else excluded.set(lock.race_key,!snapshotMatches?'sealed-snapshot-provenance-mismatch':!futureLockMatches?'not-eligible-as-future-day-training-lock':'sealed-features-insufficient');
  }
  return{eligible,excluded};
 }
@@ -120,7 +121,7 @@ export async function preRaceLockDispositionAudit(db,{from='2016-01-01',through}
  through=through||today;
  if(!dateOk(from)||!dateOk(through)||from>through||through>today)throw Error('監査期間の日付を確認してください。');
  const raw=(await db.prepare(`SELECT l.id lock_id,l.race_key,l.model_version,l.track_condition,l.seal_kind,l.snapshot_json,l.sealed_at,
-  s.race_date,s.snapshot_sha256,s.runner_count,s.sealed_at metadata_sealed_at,
+  s.race_date,s.snapshot_sha256,s.runner_count,s.future_day_lock,s.outcome_count_at_seal,s.sealed_at metadata_sealed_at,
   r.runner_count official_runner_count,p.start_time,p.source_url program_url
   FROM lab_model_locks l JOIN lab_prospective_seals s ON s.race_key=l.race_key AND s.model_version=l.model_version AND s.track_condition=l.track_condition AND s.seal_kind=l.seal_kind
   JOIN jra_races r ON r.race_key=l.race_key JOIN jra_race_program p ON p.race_date=r.race_date AND p.venue=r.venue AND p.race_no=r.race_no

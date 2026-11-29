@@ -14,7 +14,7 @@ import {scheduledEvidenceEvaluation} from './evidence-evaluation-queue.js';
 import {readProvisionalPrediction,saveProvisionalPrediction} from './provisional-prediction-snapshots.js';
 import {provisionalExpectedPrediction,repairStoredProgramConditions} from './provisional-expected-prediction.js';
 import {validateAutomaticReferences,readAutomaticValidation,validateAutomaticValidationInput} from './automatic-reference-validation.js';
-import {trainAutomaticReferences,readAutomaticTraining,validateAutomaticTrainingInput} from './automatic-reference-training.js';
+import {trainAutomaticReferences,readAutomaticTraining,validateAutomaticTrainingInput,automaticTrainingInventory} from './automatic-reference-training.js';
 import {readPrecardRaceState,PRECARD_STATE_PATHS} from './precard-race-state.js';
 import {PREVIEW_GUARDS} from './expected-runner-preview-v3.30.0.js';
 import {readAutomaticLearningCandidate,labelAutomaticPrediction,scheduledAutomaticCandidates} from './automatic-learning-candidates.js';
@@ -187,6 +187,11 @@ export default {
    if(!['GET','POST'].includes(request.method))return Response.json({ok:false,error:'method not allowed'},{status:405,headers});
    if(typeof env.USER_MARK_WRITE_TOKEN!=='string'||env.USER_MARK_WRITE_TOKEN.length<24||request.headers.get('authorization')!=='Bearer '+env.USER_MARK_WRITE_TOKEN)return Response.json({ok:false,error:'authorized operator required'},{status:401,headers});
    try{
+    if(request.method==='GET'&&u.searchParams.get('view')==='inventory'){
+     const {searchParams:q}=u;
+     const result=await runWithScheduledReadBudget(env.DB,db=>automaticTrainingInventory(db,{from:q.get('from'),through:q.get('through'),after:q.get('after')}),Date.now,'learning');
+     return Response.json({...result,version:VERSION},{headers,status:result.status==='paused'?503:200});
+    }
     if(request.method==='GET')return Response.json({...await readAutomaticTraining(env.DB,u.searchParams.get('sha256')),version:VERSION},{headers});
     const text=await request.text();if(text.length>16384)throw Error('入力サイズ上限です。');const input=JSON.parse(text);if(input.confirm!=='TRAIN')throw Error('confirm TRAIN が必要です。');validateAutomaticTrainingInput(input);
     const result=await runWithScheduledReadBudget(env.DB,db=>trainAutomaticReferences(db,input),Date.now,'learning');

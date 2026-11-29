@@ -31,35 +31,55 @@ function resultReconciled(lock,results){
  })&&results.some(x=>Number(x.finish_position)===1);
 }
 
-async function validationManifestMembership(db){
- const map=new Map();
+async function validationManifestMembership(db,resultsByKey){
+ const map=new Map(),invalid=new Map(),resultHashes=new Map();
+ const resultDigest=async key=>{
+  if(!resultHashes.has(key)){
+   const rows=(resultsByKey.get(key)||[]).map(({horse_no,horse_name,finish_position,finish_status,source_url,source_sha256})=>({horse_no,horse_name,finish_position,finish_status,source_url,source_sha256}));
+   resultHashes.set(key,await sha256(JSON.stringify(rows)));
+  }
+  return resultHashes.get(key);
+ };
  const rows=await optionalRows(db,'SELECT validation_sha256 FROM lab_automatic_shadow_validation_v1 ORDER BY validation_sha256');
  for(const row of rows){
   const read=await readAutomaticValidation(db,row.validation_sha256);
   if(!read.integrityVerified)throw Error('validation manifest integrity unavailable');
   for(const race of read.record.races||[]){
    if(!parseKey(race.raceKey)||typeof race.predictionSha256!=='string')continue;
-   const k=`${read.record.sourceModel}\n${race.raceKey}\n${race.predictionSha256}`;map.set(k,'automatic-validation-manifest');
+   const k=`${read.record.sourceModel}\n${race.raceKey}\n${race.predictionSha256}`;
+   if(race.resultSha256===await resultDigest(race.raceKey))map.set(k,'automatic-validation-manifest');
+   else invalid.set(k,'validation-result-sha-mismatch');
   }
  }
+ let frozenProtocol=false;
+ try{
+  const p=await db.prepare('SELECT protocol_json,protocol_sha256,frozen_at FROM lab_learning_protocols WHERE id=?').bind(EXPERIMENT.id).first();
+  frozenProtocol=!!p&&p.protocol_json===JSON.stringify(EXPERIMENT)&&await experimentHash(p.protocol_json)===p.protocol_sha256&&jstDay(Date.parse(p.frozen_at))<EXPERIMENT.validationFrom;
+ }catch(e){if(!/no such table/i.test(String(e)))throw e;}
+ if(!frozenProtocol)return{map,invalid};
  const features=await optionalRows(db,`SELECT f.race_key,f.race_date,f.phase,f.features_json,f.features_sha256,l.labels_json,l.labels_sha256
   FROM lab_learning_features f LEFT JOIN lab_learning_labels l ON l.experiment_id=f.experiment_id AND l.race_key=f.race_key
   WHERE f.experiment_id='${EXPERIMENT.id}' AND f.phase IN ('training','validation') ORDER BY f.race_key`);
  for(const row of features){
-  if(!row.labels_json||await experimentHash(row.features_json)!==row.features_sha256||await experimentHash(row.labels_json)!==row.labels_sha256)continue;
+  const k=`${EXPERIMENT.baselineModelVersion}\n${row.race_key}\n*`;
+  if(!row.labels_json||await experimentHash(row.features_json)!==row.features_sha256||await experimentHash(row.labels_json)!==row.labels_sha256){invalid.set(k,'frozen-experiment-label-or-feature-integrity-invalid');continue;}
   let featuresJson,labels;try{featuresJson=JSON.parse(row.features_json);labels=JSON.parse(row.labels_json)}catch{continue}
   if(!dateOk(row.race_date)||featuresJson.race?.date!==row.race_date||featuresJson.race?.raceKey!==row.race_key||!Array.isArray(featuresJson.runners)||labels.length!==featuresJson.runners.length)continue;
+  const official=resultsByKey.get(row.race_key)||[],byNo=new Map(official.map(x=>[Number(x.horse_no),x]));
+  const exactLabels=labels.length===official.length&&labels.every(l=>{const r=byNo.get(Number(l.horse_no));return r&&r.horse_name===l.horse_name&&r.finish_position===l.finish_position&&r.finish_status===l.finish_status&&r.source_url===l.source_url&&r.source_sha256===l.source_sha256;});
+  const exactRunners=featuresJson.runners.length===official.length&&featuresJson.runners.every(r=>{const x=byNo.get(Number(r.horseNo));return x&&x.horse_name===r.horseName;});
+  if(!exactLabels||!exactRunners){invalid.set(k,'frozen-experiment-result-linkage-mismatch');continue;}
   const model=EXPERIMENT.baselineModelVersion;
   map.set(`${model}\n${row.race_key}\n${featuresJson.predictionSha256||''}`,row.phase==='validation'?'frozen-experiment-validation':'frozen-experiment-training');
   // This protocol fixed its race-date split before validation began. Its feature
   // manifest predates predictionSha256, so match the already-sealed same-model race
   // by key and model; never infer validation from a newly chosen date boundary.
-  if(!featuresJson.predictionSha256)map.set(`${model}\n${row.race_key}\n*`,row.phase==='validation'?'frozen-experiment-validation':'frozen-experiment-training');
+  if(!featuresJson.predictionSha256)map.set(k,row.phase==='validation'?'frozen-experiment-validation':'frozen-experiment-training');
  }
- return map;
+ return{map,invalid};
 }
 
-async function automaticTrainingKeys(db,locks){
+async function automaticTrainingKeys(db,locks,resultsByKey){
  const keys=new Set(),reasons=new Map();
  for(const lock of locks){
   if(lock.model_version!=='existing-safe-core-1.5-recent-three-v1')continue;
@@ -68,9 +88,11 @@ async function automaticTrainingKeys(db,locks){
   if(!saved.available){reasons.set(lock.race_key,'automatic-candidate-not-saved');continue;}
   try{
    const candidate=await readVerifiedAutomaticExample(db,t);
-   if(candidate.original&&candidate.label.modelVersion===lock.model_version&&candidate.evidence.predictionSha256===lock.prediction_sha256)
+   const rows=(resultsByKey.get(lock.race_key)||[]).map(({horse_no,horse_name,finish_position,finish_status,source_url,source_sha256})=>({horse_no,horse_name,finish_position,finish_status,source_url,source_sha256}));
+   const resultSha256=await sha256(JSON.stringify(rows));
+   if(candidate.original&&candidate.label.modelVersion===lock.model_version&&candidate.evidence.predictionSha256===lock.prediction_sha256&&candidate.label.resultSha256===resultSha256)
     keys.add(`${lock.model_version}\n${lock.race_key}\n${lock.prediction_sha256}`);
-   else reasons.set(lock.race_key,'automatic-candidate-model-or-prediction-sha-mismatch');
+   else reasons.set(lock.race_key,candidate.label.resultSha256!==resultSha256?'automatic-candidate-result-sha-mismatch':'automatic-candidate-model-or-prediction-sha-mismatch');
   }catch(e){
    const message=String(e.message||e);
    if(e.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(message)||!/^自動学習候補のハッシュ|^自動事前予想と学習候補の対応|^独立事前予想と公式結果の検証済み学習候補/.test(message))throw e;
@@ -126,16 +148,16 @@ export async function preRaceLockDispositionAudit(db,{from='2016-01-01',through}
  const qualified=[];
  for(const lock of candidateLocks){if(resultReconciled(lock,resultsByKey.get(lock.race_key)||[]))qualified.push(lock)}
  base.officialResultsReconciled=qualified.length;
- const validations=await validationManifestMembership(db),automaticTraining=await automaticTrainingKeys(db,qualified),legacy=await legacyTrainingEligibility(qualified);
+ const validations=await validationManifestMembership(db,resultsByKey),automaticTraining=await automaticTrainingKeys(db,qualified,resultsByKey),legacy=await legacyTrainingEligibility(qualified);
  const groups=new Map();
  for(const lock of qualified){
   const version=lock.model_version,key=`${version}\n${lock.race_key}\n${lock.prediction_sha256}`;
-  const validation=validations.get(key)||validations.get(`${version}\n${lock.race_key}\n*`);
-  const trained=automaticTraining.keys.has(key)||legacy.eligible.has(lock.race_key)||validations.get(`${version}\n${lock.race_key}\n*`)==='frozen-experiment-training';
+  const validation=validations.map.get(key)||validations.map.get(`${version}\n${lock.race_key}\n*`);
+  const trained=automaticTraining.keys.has(key)||legacy.eligible.has(lock.race_key)||validations.map.get(`${version}\n${lock.race_key}\n*`)==='frozen-experiment-training';
   let classification,reason=null,evidence=null;
   if(validation){classification='validation-counted';evidence=validation;}
   else if(trained){classification='training-usable';evidence=legacy.eligible.has(lock.race_key)?'verified-pre-race-sealed-features':automaticTraining.keys.has(key)?'verified-automatic-candidate':'frozen-experiment-training';}
-  else{classification='neither';reason=version===LEARNING_POLICY.modelVersion?legacy.excluded.get(lock.race_key)||'no-training-eligible-sealed-features':automaticTraining.reasons.get(lock.race_key)||'no-verified-model-linked-training-or-validation-manifest';}
+  else{classification='neither';reason=version===LEARNING_POLICY.modelVersion?legacy.excluded.get(lock.race_key)||'no-training-eligible-sealed-features':automaticTraining.reasons.get(lock.race_key)||validations.invalid.get(key)||validations.invalid.get(`${version}\n${lock.race_key}\n*`)||'no-verified-model-linked-training-or-validation-manifest';}
   if(!groups.has(version))groups.set(version,{modelVersion:version,races:[],counts:{validationCounted:0,trainingUsable:0,neither:0},neitherReasons:{}});
   const g=groups.get(version);g.races.push({raceKey:lock.race_key,lockedAt:lock.sealed_at,raceStartAt:`${lock.race_date}T${String(Number(lock.start_time.slice(0,2))).padStart(2,'0')}:${lock.start_time.slice(-2)}:00+09:00`,predictionShaVerified:true,officialResultReconciled:true,classification,...(reason?{reason}:{}),...(evidence?{evidence}: {})});
   g.counts[classification==='validation-counted'?'validationCounted':classification==='training-usable'?'trainingUsable':'neither']++;

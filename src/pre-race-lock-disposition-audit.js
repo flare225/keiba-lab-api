@@ -107,7 +107,7 @@ async function legacyTrainingEligibility(locks){
  const eligible=new Set(),excluded=new Map();
  for(const lock of legacy){
   const runners=snapshotRunners(lock.snapshot)||[],ranks=runners.map(r=>Number(r.rank));
-  const snapshotMatches=lock.snapshot.race?.raceKey===lock.race_key&&lock.snapshot.race?.trackCondition===lock.track_condition&&lock.snapshot.sealKind===lock.seal_kind&&lock.snapshot.quality?.outcomeCountAtSeal===0;
+  const snapshotMatches=lock.snapshot.race?.raceKey===lock.race_key&&lock.snapshot.race?.trackCondition===lock.track_condition&&lock.snapshot.sealKind===lock.seal_kind&&lock.snapshot.quality?.validationCreditEligible===true&&lock.snapshot.quality?.outcomeCountAtSeal===0&&lock.snapshot.quality?.targetResultUsed!==true&&lock.snapshot.quality?.humanMarksUsed!==true;
   const fullRankPool=runners.length===Number(lock.runner_count)&&ranks.every(n=>Number.isInteger(n)&&n>=1&&n<=runners.length)&&new Set(ranks).size===runners.length;
   const featureReady=fullRankPool&&runners.every(r=>Object.values(r.components||{}).filter(v=>typeof v==='number'&&Number.isFinite(v)).length>=2);
   if(snapshotMatches&&featureReady)eligible.add(lock.race_key);else excluded.set(lock.race_key,!snapshotMatches?'sealed-snapshot-provenance-mismatch':'sealed-features-insufficient');
@@ -124,7 +124,7 @@ export async function preRaceLockDispositionAudit(db,{from='2016-01-01',through}
   r.runner_count official_runner_count,p.start_time,p.source_url program_url
   FROM lab_model_locks l JOIN lab_prospective_seals s ON s.race_key=l.race_key AND s.model_version=l.model_version AND s.track_condition=l.track_condition AND s.seal_kind=l.seal_kind
   JOIN jra_races r ON r.race_key=l.race_key JOIN jra_race_program p ON p.race_date=r.race_date AND p.venue=r.venue AND p.race_no=r.race_no
-  WHERE r.race_date>=? AND r.race_date<=? AND l.sealed_at<datetime(r.race_date||'T'||p.start_time||':00+09:00')
+  WHERE r.race_date>=? AND r.race_date<=? AND datetime(l.sealed_at)<datetime(r.race_date||'T'||p.start_time||':00+09:00')
    AND (p.source_url LIKE 'https://www.jra.go.jp/%' OR p.source_url LIKE 'https://jra.go.jp/%' OR p.source_url LIKE 'https://www.jra.jp/%' OR p.source_url LIKE 'https://jra.jp/%')
   ORDER BY l.model_version,l.race_key,l.sealed_at LIMIT ?`).bind(from,through,LIMIT+1).all()).results||[];
  if(raw.length>LIMIT)throw Error('対象が上限を超えたため期間を分割してください。');

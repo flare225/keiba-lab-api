@@ -16,7 +16,7 @@ function lock(model,at,featureValues=true){
  const components=featureValues?{basicAbilityResults:70,recentPerformanceDevelopment:60,paceStyleFit:50,courseDistanceFit:80,ground:70,conditionPrep:55}:{basicAbilityResults:null,recentPerformanceDevelopment:null,paceStyleFit:null,courseDistanceFit:null,ground:null,conditionPrep:null};
  const snapshot={race:{raceKey,date:'2026-11-29',trackCondition:'良',runnerCount:2},sealKind:'prospective-holdout',quality:{validationCreditEligible:true,outcomeCountAtSeal:0},runners:runners(components)};
  const snapshot_json=JSON.stringify(snapshot);
- return{lock_id:1,race_key:raceKey,model_version:model,track_condition:'良',seal_kind:'prospective-holdout',snapshot_json,sealed_at:at,race_date:'2026-11-29',snapshot_sha256:null,runner_count:2,metadata_sealed_at:at,official_runner_count:2,start_time:'16:15',program_url:'https://www.jra.go.jp/JRA...'};
+ return{lock_id:1,race_key:raceKey,model_version:model,track_condition:'良',seal_kind:'prospective-holdout',snapshot_json,sealed_at:at,race_date:'2026-11-29',snapshot_sha256:null,runner_count:2,metadata_sealed_at:at,official_runner_count:2,future_day_lock:1,outcome_count_at_seal:0,start_time:'16:15',program_url:'https://www.jra.go.jp/JRA...'};
 }
 function fixture({locks,features=[],resultsOverride={},protocolRow=null}){
  const results=Object.fromEntries(locks.map(l=>[l.race_key,resultsOverride[l.model_version]||[
@@ -35,8 +35,8 @@ function fixture({locks,features=[],resultsOverride={},protocolRow=null}){
 }
 
 test('audit includes only prior-start SHA-verified locks with complete official result reconciliation; validation is predeclared and others remain training or neither',async()=>{
- const legacy=lock('3.3.0-prospective','2026-11-29T06:00:00.000Z',true);
- const thin=lock('3.3.0-prospective','2026-11-29T06:01:00.000Z',false);thin.race_key='2026-11-29:東京:11';thin.snapshot_json=JSON.stringify({...JSON.parse(thin.snapshot_json),race:{...JSON.parse(thin.snapshot_json).race,raceKey:thin.race_key}});thin.race_date='2026-11-29';
+ const legacy=lock('3.3.0-prospective','2026-11-28T06:00:00.000Z',true);
+ const thin=lock('3.3.0-prospective','2026-11-28T06:01:00.000Z',false);thin.race_key='2026-11-29:東京:11';thin.snapshot_json=JSON.stringify({...JSON.parse(thin.snapshot_json),race:{...JSON.parse(thin.snapshot_json).race,raceKey:thin.race_key}});thin.race_date='2026-11-29';
  const other=lock('untracked-model-v1','2026-11-29T06:02:00.000Z',true);other.race_key='2026-11-29:東京:10';other.snapshot_json=JSON.stringify({...JSON.parse(other.snapshot_json),race:{...JSON.parse(other.snapshot_json).race,raceKey:other.race_key}});
  const late=lock('untracked-model-v1','2026-11-29T07:20:00.000Z',true);late.race_key='2026-11-29:東京:9';late.snapshot_json=JSON.stringify({...JSON.parse(late.snapshot_json),race:{...JSON.parse(late.snapshot_json).race,raceKey:late.race_key}});
  const validationRace='2026-11-29:東京:8',validationLock=lock(EXPERIMENT.baselineModelVersion,'2026-11-29T06:03:00.000Z',true);validationLock.race_key=validationRace;validationLock.snapshot_json=JSON.stringify({...JSON.parse(validationLock.snapshot_json),race:{...JSON.parse(validationLock.snapshot_json).race,raceKey:validationRace}});

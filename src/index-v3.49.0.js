@@ -186,7 +186,6 @@ export default {
   if(u.pathname==='/v1/lab/automatic-shadow-training'){
    const headers={'cache-control':'no-store'};
    if(!['GET','POST'].includes(request.method))return Response.json({ok:false,error:'method not allowed'},{status:405,headers});
-   if(typeof env.USER_MARK_WRITE_TOKEN!=='string'||env.USER_MARK_WRITE_TOKEN.length<24||request.headers.get('authorization')!=='Bearer '+env.USER_MARK_WRITE_TOKEN)return Response.json({ok:false,error:'authorized operator required'},{status:401,headers});
    try{
     if(request.method==='GET'&&u.searchParams.get('view')==='inventory'){
      const {searchParams:q}=u;

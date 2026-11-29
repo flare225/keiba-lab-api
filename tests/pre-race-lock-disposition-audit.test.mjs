@@ -18,7 +18,7 @@ function lock(model,at,featureValues=true){
  const snapshot_json=JSON.stringify(snapshot);
  return{lock_id:1,race_key:raceKey,model_version:model,track_condition:'良',seal_kind:'prospective-holdout',snapshot_json,sealed_at:at,race_date:'2026-11-29',snapshot_sha256:null,runner_count:2,metadata_sealed_at:at,official_runner_count:2,start_time:'16:15',program_url:'https://www.jra.go.jp/JRA...'};
 }
-function fixture({locks,features=[],resultsOverride={}}){
+function fixture({locks,features=[],resultsOverride={},protocolRow=null}){
  const results=Object.fromEntries(locks.map(l=>[l.race_key,resultsOverride[l.model_version]||[
   {race_key:l.race_key,horse_no:1,horse_name:'サンプルホースA',finish_position:1,finish_status:'finished',source_url:resultUrl(l.race_key),source_sha256:sourceSha},
   {race_key:l.race_key,horse_no:2,horse_name:'サンプルホースB',finish_position:2,finish_status:'finished',source_url:resultUrl(l.race_key),source_sha256:sourceSha}
@@ -30,7 +30,7 @@ function fixture({locks,features=[],resultsOverride={}}){
    if(sql.includes('lab_automatic_shadow_validation_v1'))return{results:[]};
    if(sql.includes('FROM lab_learning_features'))return{results:features};
    return{results:[]};
-  },async first(){return null;},async run(){throw Error('audit must be read-only');}
+  },async first(){return sql.includes('lab_learning_protocols')?protocolRow:null;},async run(){throw Error('audit must be read-only');}
  };return statement;}};
 }
 
@@ -42,10 +42,11 @@ test('audit includes only prior-start SHA-verified locks with complete official 
  const validationRace='2026-11-29:東京:8',validationLock=lock(EXPERIMENT.baselineModelVersion,'2026-11-29T06:03:00.000Z',true);validationLock.race_key=validationRace;validationLock.snapshot_json=JSON.stringify({...JSON.parse(validationLock.snapshot_json),race:{...JSON.parse(validationLock.snapshot_json).race,raceKey:validationRace}});
  const automaticLock=lock('existing-safe-core-1.5-recent-three-v1','2026-11-29T06:04:00.000Z',true);automaticLock.race_key='2026-11-29:東京:7';automaticLock.snapshot_json=JSON.stringify({...JSON.parse(automaticLock.snapshot_json),race:{...JSON.parse(automaticLock.snapshot_json).race,raceKey:automaticLock.race_key}});
  const featureJson=JSON.stringify({race:{raceKey:validationRace,date:'2026-11-29'},runners:runners({basicAbilityResults:70,recentPerformanceDevelopment:60})});
- const labelJson=JSON.stringify([{horseNo:1,finishPosition:1},{horseNo:2,finishPosition:2}]);
+ const labelJson=JSON.stringify([{horse_no:1,horse_name:'サンプルホースA',finish_position:1,finish_status:'finished',source_url:resultUrl(validationRace),source_sha256:sourceSha},{horse_no:2,horse_name:'サンプルホースB',finish_position:2,finish_status:'finished',source_url:resultUrl(validationRace),source_sha256:sourceSha}]);
  const features=[{race_key:validationRace,race_date:'2026-11-29',phase:'validation',features_json:featureJson,features_sha256:await experimentHash(featureJson),labels_json:labelJson,labels_sha256:await experimentHash(labelJson)}];
  const locks=[legacy,thin,other,late,validationLock,automaticLock];
- const db=fixture({locks,features});
+ const protocolJson=JSON.stringify(EXPERIMENT),protocolRow={protocol_json:protocolJson,protocol_sha256:await experimentHash(protocolJson),frozen_at:'2026-10-01T00:00:00.000Z'};
+ const db=fixture({locks,features,protocolRow});
  // Fill the lock digest after serialization without changing any other stored fields.
  for(const l of locks)l.snapshot_sha256=await sha256(l.snapshot_json);
  const audit=await preRaceLockDispositionAudit(db,{from:'2026-11-29',through:'2026-11-29'},Date.parse('2026-11-30T00:00:00Z'));

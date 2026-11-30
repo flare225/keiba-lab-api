@@ -32,3 +32,13 @@ test('D1 quota during profile-page persistence or readback stops all further SQL
   assert.equal(sql.prepare('SELECT count(*) n FROM lab_expected_profile_pages').get().n,phase==='readback'?1:0);sql.close();
  }
 });
+
+test('reviewed Champions Cup page is attached only to the witnessed registration',async()=>{
+ const db={prepare(){assert.fail('reviewed lookup must not query D1')}};
+ const cc={date:'2026-12-06',venue:'中京',raceNo:11,provider:'JRA',kind:'special-registration',
+  sourceUrl:'https://www.jra.go.jp/keiba/tokubetsu/pdf/2026/cc.pdf',
+  snapshotId:'registered:60eeeba2a183e17a6c2693cd603f1c6ef6679edb19d85bb35783e3a371b6501e'};
+ assert.equal(await readExpectedProfilePage(db,cc),'https://www.jra.go.jp/keiba/g1/cc/horse.html');
+ for(const patch of [{date:'2026-12-05'},{venue:'阪神'},{raceNo:12},{provider:'netkeiba'},{kind:'expected-runners'},{sourceUrl:'https://www.jra.go.jp/other'},{snapshotId:'registered:other'}])
+  assert.equal(await readExpectedProfilePage(db,{...cc,...patch}),null);
+});

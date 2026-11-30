@@ -3,6 +3,12 @@ import {extractLinks} from './index-v1.1.4.js';
 const quota=e=>e?.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(String(e));
 export async function readExpectedProfilePage(db,source){
  if(source.officialHorsePage)return source.officialHorsePage;
+ // This reviewed JRA page was published after the immutable registration was stored.
+ if(source.date==='2026-12-06'&&source.venue==='中京'&&source.raceNo===11&&
+    source.provider==='JRA'&&source.kind==='special-registration'&&
+    source.sourceUrl==='https://www.jra.go.jp/keiba/tokubetsu/pdf/2026/cc.pdf'&&
+    source.snapshotId==='registered:60eeeba2a183e17a6c2693cd603f1c6ef6679edb19d85bb35783e3a371b6501e')
+  return 'https://www.jra.go.jp/keiba/g1/cc/horse.html';
  if(!source.officialRacePage)return null;
  try{const row=await db.prepare('SELECT page_url FROM lab_expected_profile_pages WHERE snapshot_id=? AND source_url=?').bind(source.snapshotId,source.officialRacePage).first();return row?.page_url||null}catch(e){if(/no such table/.test(String(e)))return null;throw e;}
 }

@@ -66,3 +66,20 @@ test('one natural history slot skips only no-op program deferrals and keeps race
  seen.length=0;const waiting=await run(()=>pending);assert.equal(seen.length,9);assert.equal(waiting.externalRequests,0);
  assert.equal(waiting.cardSelection.target,key(mains[0]));
 });
+
+test('serial preparation passes a publication no-op to Sunday but stops on work or a shared wait',async()=>{
+ const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ const focus=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS),seen=[];
+ const waiting={ok:true,status:'focus-awaiting-jra-card-or-profiles',cardStatus:'awaiting-official-publication',historyStatus:'idle',externalRequests:0};
+ const run=(patch={},saved=0)=>runFocusedScheduled(event,{...vars,DB:{}},focus,{
+  now:()=>Date.parse('2026-11-30T12:00:00Z'),readSeal:async()=>null,readiness:async()=>({ok:false}),storedHistory:async()=>{},
+  prepareRoster:async()=>({status:saved?'roster-saved':'reviewed-candidates-already-stored',saved,externalRequests:0}),
+  collect:async(_,t)=>{seen.push(key(t));return t.venue==='阪神'?{...waiting,...patch}:{ok:true,status:'discovered',externalRequests:1}},
+  coordinate:async(_,__,jobs)=>jobs.jobs.history({})
+ });
+ assert.equal((await run()).externalRequests,1);
+ assert.deepEqual(seen,['2026-12-05:阪神:11','2026-12-06:中京:11']);
+ for(const [patch,saved] of [[{status:'cooldown'},0],[{status:'lease-unavailable'},0],[{externalRequests:1},0],[{saveMayHaveSucceeded:true},0],[{},1]]){
+  seen.length=0;await run(patch,saved);assert.deepEqual(seen,['2026-12-05:阪神:11']);
+ }
+});

@@ -180,7 +180,7 @@ export async function runFocusedScheduled(event,env,target,deps={}){
    const nextCheckpoints=preparation.length?Object.fromEntries(historyTargets.map(t=>key(t)).filter(k=>k===workKey||checkpoints[k]).map(k=>[k,k===workKey?{selection:selected,historyWorkStage,expectedHistoryWorkKind:result.expectedHistoryWorkKind||scoped.previousExpectedHistoryWorkKind,officialHistoryCursor:result.officialHistoryCursor??scoped.previousOfficialHistoryCursor}:checkpoints[k]])):null;
    return{...result,...(historyWorkStage?{historyWorkStage}:{}),rosterPreparation,focusRaceKey:workKey,...(preparation.length?{primaryFocusRaceKey:key(target),dataPreparationOnly:workKey!==key(target)&&!mains.some(t=>key(t)===workKey)}:{}),cardSelection:{...selected,...(nextCheckpoints?{preparationContexts:nextCheckpoints}:{})},...(stageErrors.length?{stageErrors}:{})};
   };
-  // Only the no-op program deferral can pass the slot on. Any actual
+  // A reviewed source that cannot do work may pass the same slot on. Any actual
   // work, shared wait or uncertain result ends this coordinator invocation.
   if(serial&&!predictionTarget)return deferred();
   const candidates=serial?activeTargets.slice(activeTargets.indexOf(predictionTarget)).filter(t=>stamp<Date.parse(t.expiresAt)-300000):historyTargets.length?historyTargets:[target];
@@ -193,8 +193,12 @@ export async function runFocusedScheduled(event,env,target,deps={}){
     if(lock?.available&&lock.locked&&lock.integrityVerified&&lock.preRaceVerified)continue;
    }
    const result=await runTarget(candidate);
-   if(result.ok!==true||result.status!=='focused-program-not-due'||result.externalRequests!==0||
-      result.rosterPreparation.status!=='no-reviewed-candidate'||result.rosterPreparation.saved!==0||
+   const programDeferred=result.status==='focused-program-not-due';
+   const publicationDeferred=serial&&result.status==='focus-awaiting-jra-card-or-profiles'&&
+     result.cardStatus==='awaiting-official-publication'&&[null,'idle','awaiting-source-readiness'].includes(result.historyStatus);
+   if(result.ok!==true||!(programDeferred||publicationDeferred)||result.externalRequests!==0||
+      result.attempted||result.saveMayHaveSucceeded||result.reusedBody||result.formalCardSaved||
+      !['no-reviewed-candidate',...(serial?['reviewed-candidates-already-stored']:[])].includes(result.rosterPreparation.status)||result.rosterPreparation.saved!==0||
       result.rosterPreparation.externalRequests!==0)return skipped.length?{...result,programNotDueRaceKeys:skipped}:result;
    firstDeferred??=result;
    skipped.push(result.focusRaceKey);

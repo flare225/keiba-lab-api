@@ -196,7 +196,9 @@ export async function runFocusedScheduled(event,env,target,deps={}){
    const programDeferred=result.status==='focused-program-not-due';
    const publicationDeferred=serial&&result.status==='focus-awaiting-jra-card-or-profiles'&&
      result.cardStatus==='awaiting-official-publication'&&[null,'idle','awaiting-source-readiness'].includes(result.historyStatus);
-   if(result.ok!==true||!(programDeferred||publicationDeferred)||result.externalRequests!==0||
+   const pageVersionDeferred=serial&&result.status==='focus-awaiting-jra-card-or-profiles'&&
+     result.cardStatus==='source-storage-budget'&&result.cardStorageBudget?.reason==='page-version-limit'&&result.historyStatus==='idle';
+   if(result.ok!==true||!(programDeferred||publicationDeferred||pageVersionDeferred)||result.externalRequests!==0||
       result.attempted||result.saveMayHaveSucceeded||result.reusedBody||result.formalCardSaved||
       !['no-reviewed-candidate',...(serial?['reviewed-candidates-already-stored']:[])].includes(result.rosterPreparation.status)||result.rosterPreparation.saved!==0||
       result.rosterPreparation.externalRequests!==0)return skipped.length?{...result,programNotDueRaceKeys:skipped}:result;

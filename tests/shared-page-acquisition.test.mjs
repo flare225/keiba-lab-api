@@ -172,7 +172,14 @@ test('existing child findings are followed before refreshing stale parent pages'
 });
 test('source cache storage budget is checked before network; no silent pruning of earlier evidence',async()=>{
  const {db,sql}=await fixtureDatabase(),race=racesFixture()[0];sql.prepare('INSERT INTO lab_shared_page_bodies_v1(scope_key,page_url,sha256,body_html,byte_length,observed_at) VALUES(?,?,?,?,?,?)').run(SCOPE,race.rootUrl,'fixture','x',SHARED_PAGE_POLICY.maxStoredBodyBytes,FIXTURE_STAMP);
- const r=await runSharedPageStep(db,input([race]),{now:()=>FIXTURE_STAMP,fetcher:()=>assert.fail('storage full')});assert.equal(r.status,'source-storage-budget');assert.equal(r.externalRequests,0);assert.equal(sql.prepare('SELECT COUNT(*) n FROM lab_shared_page_bodies_v1').get().n,1);sql.close();
+ const r=await runSharedPageStep(db,input([race]),{now:()=>FIXTURE_STAMP,fetcher:()=>assert.fail('storage full')});assert.equal(r.status,'source-storage-budget');assert.equal(r.storageBudgetReason,'scope-byte-limit');assert.equal(r.externalRequests,0);assert.equal(sql.prepare('SELECT COUNT(*) n FROM lab_shared_page_bodies_v1').get().n,1);sql.close();
+});
+test('a small source cache can block on its per-page version limit without requesting the page',async()=>{
+ const {db,sql}=await fixtureDatabase(),race=racesFixture()[0],n=SHARED_PAGE_POLICY.maxVersionsPerPage;
+ const insert=sql.prepare('INSERT INTO lab_shared_page_bodies_v1(scope_key,page_url,sha256,body_html,byte_length,observed_at) VALUES(?,?,?,?,?,?)');
+ for(let i=0;i<n;i++)insert.run(SCOPE,race.rootUrl,'version-'+i,'x',1,FIXTURE_STAMP);
+ const r=await runSharedPageStep(db,input([race]),{now:()=>FIXTURE_STAMP,fetcher:()=>assert.fail('version limit')});
+ assert.equal(r.status,'source-storage-budget');assert.equal(r.storageBudgetReason,'page-version-limit');assert.equal(r.scopeBytes,n);assert.equal(r.externalRequests,0);sql.close();
 });
 test('stored formal body recovers a lost card-save acknowledgement without rewriting existing evidence or predictions',async()=>{
  const {db,sql}=await fixtureDatabase(),race=racesFixture()[0];race.cardUrl=cardUrl(race);let now=FIXTURE_STAMP;

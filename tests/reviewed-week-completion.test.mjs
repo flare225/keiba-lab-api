@@ -79,7 +79,9 @@ test('serial preparation passes a publication no-op to Sunday but stops on work 
  });
  assert.equal((await run()).externalRequests,1);
  assert.deepEqual(seen,['2026-12-05:阪神:11','2026-12-06:中京:11']);
- for(const [patch,saved] of [[{status:'cooldown'},0],[{status:'lease-unavailable'},0],[{externalRequests:1},0],[{saveMayHaveSucceeded:true},0],[{},1]]){
+ seen.length=0;assert.equal((await run({cardStatus:'source-storage-budget',cardStorageBudget:{reason:'page-version-limit'}})).externalRequests,1);
+ assert.deepEqual(seen,['2026-12-05:阪神:11','2026-12-06:中京:11']);
+ for(const [patch,saved] of [[{cardStatus:'source-storage-budget',cardStorageBudget:{reason:'scope-byte-limit'}},0],[{cardStatus:'source-storage-budget'},0],[{cardStatus:'source-storage-budget',cardStorageBudget:{reason:'page-version-limit'},historyStatus:'cooldown'},0],[{status:'cooldown'},0],[{status:'lease-unavailable'},0],[{externalRequests:1},0],[{saveMayHaveSucceeded:true},0],[{},1]]){
   seen.length=0;await run(patch,saved);assert.deepEqual(seen,['2026-12-05:阪神:11']);
  }
 });

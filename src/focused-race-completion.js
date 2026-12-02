@@ -98,7 +98,7 @@ export async function collectFocusedRace(db,target,context={},deps={}){
   const r=await history();if(worked(r))return{...r,historyWorkStage:'history'};
  }
  // No supplementary netkeiba roster or unrelated calendar fallback.
- return{ok:true,status:'focus-awaiting-jra-card-or-profiles',historyWorkStage:'history',focusRaceKey:key(target),cardStatus:card?.status||null,historyStatus:waitingHistory?.status||null,blockedStage:card?.status==='awaiting-official-publication'?'official-publication':'jra-card-or-profile-readiness',waiting:waitingHistory?.waiting||[],externalRequests:0};
+ return{ok:true,status:'focus-awaiting-jra-card-or-profiles',historyWorkStage:'history',focusRaceKey:key(target),cardStatus:card?.status||null,...(card?.status==='source-storage-budget'?{cardStorageBudget:{reason:card.storageBudgetReason??null,scopeBytes:card.scopeBytes??null}}:{}),historyStatus:waitingHistory?.status||null,blockedStage:card?.status==='awaiting-official-publication'?'official-publication':'jra-card-or-profile-readiness',waiting:waitingHistory?.waiting||[],externalRequests:0};
 }
 export async function runFocusedScheduled(event,env,target,deps={}){
  const now=deps.now||Date.now,stamp=now(),state=focusScheduleState(target,event,stamp);

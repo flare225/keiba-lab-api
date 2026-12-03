@@ -144,15 +144,31 @@ export async function runFocusedScheduled(event,env,target,deps={}){
   if(e?.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(String(e)))throw e;
   if(!/正式出馬表が未保存/.test(String(e)))stageErrors.push({stage:'stored-history',error:String(e.message||e)});
  }
- let predictionReady=true;
- if(mains.some(t=>key(t)===key(predictionTarget)))try{
-  const coverage=await(deps.readiness||collectionStatus)(db,{...predictionTarget,historyLimit:3,verifyStoredCoverage:true},stamp);
-  predictionReady=coverage.ok===true&&coverage.remainingHorses===0&&coverage.unverifiedStoredHorses===0;
- }catch(e){if(e?.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(String(e)))throw e;predictionReady=false;stageErrors.push({stage:'main-history-readiness',error:String(e.message||e)});}
- for(const [stage,work] of predictionReady?[
-  ['prediction',()=>(deps.predict||scheduledAutomaticPrediction)(db,stamp,predictionTarget)],
-  ['lock',()=>(deps.seal||scheduledSavedAutomaticSeal)(db,{enabled:env.LAB_SAVED_AUTOMATIC_LOCK==='true',now,target:predictionTarget})]
- ]:[])try{await work();}catch(e){if(e?.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(String(e)))throw e;stageErrors.push({stage,error:String(e.message||e),saveMayHaveSucceeded:!!e.saveMayHaveSucceeded});}
+ // Keep the earliest unsealed main as the source target. If that race
+ // has no official card yet, a later ready main can use the local save lane.
+ const forecastTargets=serial?activeTargets.slice(activeTargets.indexOf(predictionTarget)):[predictionTarget];
+ for(const forecastTarget of forecastTargets){
+  if(forecastTarget!==predictionTarget){
+   if(stamp>=Date.parse(forecastTarget.expiresAt)-300000)continue;
+   const lock=await(deps.readSeal||readSavedAutomaticSeal)(db,forecastTarget);
+   if(lock?.available&&lock.locked&&lock.integrityVerified&&lock.preRaceVerified)continue;
+  }
+  if(forecastTarget!==predictionTarget||mains.some(t=>key(t)===key(forecastTarget)))try{
+   const coverage=await(deps.readiness||collectionStatus)(db,{...forecastTarget,historyLimit:3,verifyStoredCoverage:true},stamp);
+   if(coverage.ok!==true||coverage.remainingHorses!==0||coverage.unverifiedStoredHorses!==0)break;
+  }catch(e){
+   if(e?.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(String(e)))throw e;
+   const error=String(e.message||e);
+   stageErrors.push({stage:'main-history-readiness',raceKey:key(forecastTarget),error});
+   if(serial&&error==='正式出馬表が未保存です。保存後に収集します。')continue;
+   break;
+  }
+  for(const [stage,work] of [
+   ['prediction',()=>(deps.predict||scheduledAutomaticPrediction)(db,stamp,forecastTarget)],
+   ['lock',()=>(deps.seal||scheduledSavedAutomaticSeal)(db,{enabled:env.LAB_SAVED_AUTOMATIC_LOCK==='true',now,target:forecastTarget})]
+  ])try{await work();}catch(e){if(e?.d1DailyReadLimit||/exceeded D1.*daily row read limit/i.test(String(e)))throw e;stageErrors.push({stage,raceKey:key(forecastTarget),error:String(e.message||e),saveMayHaveSucceeded:!!e.saveMayHaveSucceeded});}
+  break;
+ }
  }
  const deferred=async()=>({ok:true,status:'focus-background-deferred',focusRaceKey:key(target),externalRequests:0});
  // Retain the existing 3-lane rotation: do not turn deferred archive/result

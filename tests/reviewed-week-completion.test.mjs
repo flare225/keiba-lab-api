@@ -85,3 +85,40 @@ test('serial preparation passes a publication no-op to Sunday but stops on work 
   seen.length=0;await run(patch,saved);assert.deepEqual(seen,['2026-12-05:阪神:11']);
  }
 });
+
+test('an unpublished Saturday card does not block a ready Sunday forecast or change the source target order',async()=>{
+ const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
+ const focus=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS), ready={ok:true,remainingHorses:0,unverifiedStoredHorses:0};
+ for(const [sat,sun,expected] of [
+  ['missing',ready,['中京']],
+  ['missing',{...ready,unverifiedStoredHorses:1},[]],
+  ['missing','sealed',[]],
+  [{...ready,remainingHorses:1},ready,[]],
+  ['other',ready,[]],
+  [ready,ready,['阪神']],
+  ['quota',ready,null]
+ ]){
+  const predictions=[],locks=[],sources=[];
+  const run=runFocusedScheduled(event,{...vars,DB:{}},focus,{
+   now:()=>Date.parse('2026-12-03T11:30:47Z'),
+   readSeal:async(_,t)=>t.venue==='中京'&&sun==='sealed'?{available:true,locked:true,integrityVerified:true,preRaceVerified:true}:null,
+   storedHistory:async()=>{},
+   readiness:async(_,t)=>{
+    if(t.venue==='中京')return sun;
+    if(sat==='missing')throw Error('正式出馬表が未保存です。保存後に収集します。');
+    if(sat==='other')throw Error('unexpected read failure');
+    if(sat==='quota')throw Object.assign(Error('read limit reached'),{d1DailyReadLimit:true});
+    return sat;
+   },
+   predict:async(_,__,t)=>predictions.push(t.venue),seal:async(_,o)=>locks.push(o.target.venue),
+   prepareRoster:async()=>({status:'reviewed-candidates-already-stored',saved:0,externalRequests:0}),
+   collect:async(_,t)=>{sources.push(t.venue);return {ok:true,status:'collected',externalRequests:1}},
+   coordinate:async(_,__,o)=>o.jobs.history({})
+  });
+  if(expected===null){await assert.rejects(run,/read limit reached/);assert.deepEqual(sources,[]);continue;}
+  await run;
+  assert.deepEqual(predictions,expected);
+  assert.deepEqual(locks,expected);
+  assert.deepEqual(sources,['阪神']);
+ }
+});

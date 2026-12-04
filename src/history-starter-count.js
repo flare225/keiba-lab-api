@@ -1,4 +1,6 @@
 import {sha256} from './card-evidence.js';
+// JRA stewards' notice, independently matched to the complete saved result.
+const reviewedResultNotices=[{raceKey:'2026-11-21:京都:11',horseNo:16,horseName:'サイモンシュバリエ',status:'除外',sourceUrl:'https://www.jra.go.jp/news/202611/112105.html',proofKind:'reviewed-public-JRA-result-notice',publishedDate:'2026-11-21'}];
 const nonstarters=new Set(['scratched','excluded']);
 const terminals=new Set(['finished','scratched','excluded','did-not-finish','disqualified']);
 const official=(value,path)=>{try{const u=new URL(value);return u.protocol==='https:'&&['www.jra.go.jp','jra.go.jp','www.jra.jp','jra.jp'].includes(u.hostname)&&path.test(u.pathname);}catch{return false;}};
@@ -11,9 +13,11 @@ export async function reconcileHistoryStarterCounts(db,rich,profiles,beforeDate)
  let results,proofs;
  try{
   results=(await db.prepare('SELECT d.*,x.horse_name FROM lab_race_result_details d JOIN jra_runners x ON x.race_key=d.race_key AND x.horse_no=d.horse_no WHERE d.race_key IN (SELECT value FROM json_each(?))').bind(keys).all()).results||[];
-  proofs=(await db.prepare('SELECT * FROM lab_card_withdrawals_v1 WHERE race_key IN (SELECT value FROM json_each(?))').bind(keys).all()).results||[];
  }catch(e){if(/no such table/i.test(String(e)))return rich;throw e;}
- const verified=[];
+ try{
+  proofs=(await db.prepare('SELECT * FROM lab_card_withdrawals_v1 WHERE race_key IN (SELECT value FROM json_each(?))').bind(keys).all()).results||[];
+ }catch(e){if(/no such table/i.test(String(e)))proofs=[];else throw e;}
+ const verified=reviewedResultNotices.filter(n=>n.publishedDate<beforeDate).map(n=>({...n}));
  for(const p of proofs){
   try{
    if(await sha256(p.proof_json)!==p.proof_sha256)continue;

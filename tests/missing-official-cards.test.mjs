@@ -334,3 +334,20 @@ test('publication window rejects generic, mismatched and failed links without re
  }
  sql.close();
 });
+
+test('observed Naruo page enters the shared natural collector only for the matching program row',async()=>{
+ const {sql,db}=fixture(),date='2026-12-05',stamp=Date.parse('2026-12-04T00:25:00Z');
+ const url='https://www.jra.go.jp/JRADB/accessD.html?CNAME=pw01dde0109202605011120261205/5E';
+ sql.prepare('INSERT INTO jra_race_program VALUES(?,?,?,?,?)').run(date,'阪神',11,'15:30','https://www.jra.go.jp/keiba/calendar2026/2026/12/1205.html');
+ let calls=0;
+ const discover=Object.assign(async(_,source)=>{
+  calls++;assert.equal(source.officialCardUrl,url);
+  assert.deepEqual(source.sharedInventory.map(x=>[x.date,x.venue,x.raceNo,x.cardUrl]),[[date,'阪神',11,url]]);
+  return {ok:true,status:'predraw-page-preserved',formalCardSaved:false,externalRequests:1,attempted:true};
+ },{acceptsDueInventory:true});
+ const run=()=>collectMissingOfficialCard(db,{date,venue:'阪神',raceNo:11},{now:()=>stamp,discover});
+ assert.equal((await run()).status,'predraw-page-preserved');
+ sql.prepare('UPDATE lab_history_collection_budget SET locked_until=?').run(stamp+1000);
+ assert.equal((await run()).status,'cooldown');
+ assert.equal(calls,1);sql.close();
+});

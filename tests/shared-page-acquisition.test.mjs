@@ -495,3 +495,32 @@ test('witnessed numbered Eliza publication releases only the older successful pr
  for(const override of [{observed_at:witnessed+1},{card_key:'2026-11-15:京都:10'},{body_sha:null}])assert.equal(planSharedPages([planned],[{...before,...override}],witnessed).jobs.length,0);
  sql.close();
 });
+
+test('changing prepublication index bodies leave room to discover and save a numbered card',async()=>{
+ const {db,sql}=await fixtureDatabase(),date='2026-12-05';
+ const race={...racesFixture()[0],date,rootUrl:INDEX,startAt:date+'T15:30:00+09:00'};
+ let stamp=Date.parse('2026-12-03T20:00:00Z'),requests=[];
+ const publication=Date.parse('2026-12-04T10:15:00+09:00');
+ const fetcher=async(url,opts)=>{
+  const exact=canonicalPublishedPage(opts?.method==='POST'?url+'?'+opts.body:url);
+  requests.push(exact);
+  const body=exact===INDEX?(stamp>=publication?`<a href="${cardUrl(race)}">published</a>`:`<p>Unrelated index version ${requests.length}</p>`):drawnHtml(race);
+  return new Response(body,{headers:{'content-type':'text/html;charset=utf-8'}});
+ };
+ const run=()=>runSharedPageStep(db,{scope:date,races:[race]},{now:()=>stamp,fetcher});
+ for(let i=0;i<3;i++,stamp+=3601000)assert.equal((await run()).externalRequests,1);
+ // A different body before publication would spend the final version.
+ stamp=publication-1000;
+ const waiting=await run();
+ assert.equal(waiting.status,'awaiting-official-publication');
+ assert.equal(waiting.nextAttemptAt,new Date(publication).toISOString());
+ assert.equal(waiting.externalRequests,0);
+ assert.equal(requests.length,3);
+ stamp=publication;
+ assert.equal((await run()).discoveredCards,1);
+ stamp+=61000;
+ assert.equal((await run()).status,'official-card-saved');
+ assert.deepEqual(requests,[INDEX,INDEX,INDEX,INDEX,cardUrl(race)]);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM lab_shared_page_bodies_v1 WHERE page_url=?').get(INDEX).n,SHARED_PAGE_POLICY.maxVersionsPerPage);
+ sql.close();
+});

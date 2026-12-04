@@ -59,8 +59,9 @@ function findings(row){return row?.findings_json?JSON.parse(row.findings_json):n
 // never an assumption that numbering has appeared. Earlier special publication
 // remains eligible under the existing 24-hour maximum.
 // https://www.jra.go.jp/faq/pop02/2_2.html
+function numberedCardPublication(date){return Date.parse(date+'T10:15:00+09:00')-86400000;}
 function predrawNextAttempt(stamp,date){
- const publication=Date.parse(date+'T10:15:00+09:00')-86400000;
+ const publication=numberedCardPublication(date);
  return Math.min(stamp+86400000,Math.max(stamp+SHARED_PAGE_POLICY.refreshMs,publication));
 }
 function pageNextAttempt(row,race,url){
@@ -186,8 +187,20 @@ export async function runSharedPageStep(db,{scope,races},deps={}){
  if(rows.length===SHARED_PAGE_POLICY.maxPages&&!job.row)return{status:'page-bound-reached',externalRequests:0};
  if(!cached){const storage=await db.prepare(`SELECT COALESCE(SUM(bytes),0) bytes,COALESCE(json_group_object(page_url,versions),'{}') versions_json FROM (SELECT page_url,COUNT(*) versions,SUM(byte_length) bytes FROM ${BODIES} WHERE scope_key=? GROUP BY page_url)`).bind(scope).first(),versions=JSON.parse(storage.versions_json);
   const space=Number(storage.bytes)+SHARED_PAGE_POLICY.maxBytes<=SHARED_PAGE_POLICY.maxStoredBodyBytes;
-  job=plan.jobs.find(j=>isCached(j)||(space&&Number(versions[j.url]||0)<SHARED_PAGE_POLICY.maxVersionsPerPage));
-  if(!job)return{status:'source-storage-budget',externalRequests:0,scopeBytes:Number(storage.bytes),storageBudgetReason:space?'page-version-limit':'scope-byte-limit'};cached=isCached(job);}
+  const limit=SHARED_PAGE_POLICY.maxVersionsPerPage;
+  const versionCount=j=>Number(versions[j.url]||0);
+  // Navigation can return different bodies without publishing the target.
+  // Keep its final version for the numbered-card window. Already saved
+  // bodies and exact race cards still use their existing selection rules.
+  const reservedUntil=j=>!metaFromRacecardUrl(j.url)&&versionCount(j)===limit-1
+   ?Math.min(...j.races.map(r=>numberedCardPublication(r.date))):0;
+  job=plan.jobs.find(j=>isCached(j)||(space&&versionCount(j)<limit&&reservedUntil(j)<=stamp));
+  if(!job){
+   const next=space?Math.min(...plan.jobs.map(reservedUntil).filter(t=>t>stamp)):Infinity;
+   if(Number.isFinite(next))return{status:'awaiting-official-publication',externalRequests:0,nextAttemptAt:new Date(next).toISOString(),publicationVersionReserved:true};
+   return{status:'source-storage-budget',externalRequests:0,scopeBytes:Number(storage.bytes),storageBudgetReason:space?'page-version-limit':'scope-byte-limit'};
+  }
+  cached=isCached(job);}
  if(cached&&!metaFromRacecardUrl(job.url)){try{return{...await parseStored(db,scope,job,job.row,stamp,deps),sourceUrl:job.url,externalRequests:0,reusedBody:true,dependentRaces:job.races.map(key)};}catch(e){if(quota(e))throw e;return{status:'cached-stage-failed',error:String(e.message||e),sourceUrl:job.url,externalRequests:0,saveMayHaveSucceeded:!!e.saveMayHaveSucceeded};}}
  const token=crypto.randomUUID(),claim=await db.prepare("UPDATE lab_history_collection_budget SET locked_until=?,lock_token=? WHERE name='jra-history' AND locked_until<=? AND next_batch_at<=?").bind(stamp+120000,token,stamp,stamp).run();
  if(Number(claim.meta?.changes)!==1)return{status:'lease-unavailable',externalRequests:0};

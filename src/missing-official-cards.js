@@ -3,9 +3,11 @@ import {metaFromMeetingListUrl,metaFromRacecardUrl} from './index-v1.1.4.js';
 import {officialUrl,jstDay} from './history-collection-v3.37.0.js';
 import {targetInput} from './race-history-assessment-v3.31.0.js';
 
-// Published JRA link witnessed on 2026-10-22. This is a discovery input,
+// Witnessed JRA links are discovery inputs,
 // never a saved card: runners and numbering must still come from JRA fetch.
-const witnessedOfficialCards=[{date:'2026-10-25',venue:'京都',raceNo:11,url:'https://www.jra.go.jp/JRADB/accessD.html?CNAME=pw01dde0108202604091120261025/39'}];
+const witnessedOfficialCards=[{date:'2026-10-25',venue:'京都',raceNo:11,url:'https://www.jra.go.jp/JRADB/accessD.html?CNAME=pw01dde0108202604091120261025/39'},
+ // JRA target page observed on 2026-12-04; its frame/number cells were still blank.
+ {date:'2026-12-05',venue:'阪神',raceNo:11,url:'https://www.jra.go.jp/JRADB/accessD.html?CNAME=pw01dde0109202605011120261205/5E'}];
 export function officialCardWindowOpen(date,stamp){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return false;
  if(date===jstDay(stamp))return true;

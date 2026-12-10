@@ -90,7 +90,7 @@ test('an unpublished Saturday card does not block a ready Sunday forecast or cha
  const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
  const focus=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS), ready={ok:true,remainingHorses:0,unverifiedStoredHorses:0};
  for(const [sat,sun,expected] of [
-  ['missing',ready,['中京']],
+  ['missing',ready,['中山']],
   ['missing',{...ready,unverifiedStoredHorses:1},[]],
   ['missing','sealed',[]],
   [{...ready,remainingHorses:1},ready,[]],

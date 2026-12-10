@@ -26,7 +26,7 @@ export async function labelAutomaticPrediction(db,input,now=Date.now(),{lockRead
  if(!lock.locked||!lock.integrityVerified||!lock.preRaceVerified)return{ok:true,status:'awaiting-verified-lock',saved:0,externalRequests:0};
  const old=await readAutomaticLearningCandidate(db,t);if(old.available){if(old.record.predictionSha256!==lock.snapshotSha256)throw Error('既存学習候補が事前LOCKと一致しません。');return{...old,saved:0,externalRequests:0};}
  const prediction=await readAutomaticPrediction(db,t);
- if(!prediction.integrityVerified||prediction.snapshotSha256!==lock.snapshotSha256)return{ok:true,status:'lock-prediction-mismatch',saved:0,externalRequests:0};if(!prediction.available)return{ok:true,status:'awaiting-pre-race-prediction',saved:0,externalRequests:0};
+ if(!prediction.available)return{ok:true,status:'awaiting-pre-race-prediction',saved:0,externalRequests:0};if(!prediction.integrityVerified||prediction.snapshotSha256!==lock.snapshotSha256)return{ok:true,status:'lock-prediction-mismatch',saved:0,externalRequests:0};
  const s=prediction.snapshot,n=s.runners?.length;
  if(!s.modelVersion||!n||n!==s.race.runnerCount||n!==s.card?.length||new Set(s.runners.map(r=>r.horseNo)).size!==n||s.guardrails.humanMarksUsed!==false||s.guardrails.targetResultUsed!==false||s.guardrails.immutable!==true||s.runners.some(r=>!Number.isFinite(r.score)||r.score<0||r.score>100||!Number.isInteger(r.rank)||r.rank<1||r.rank>n||!s.card.some(c=>Number(c.horse_no)===r.horseNo&&c.horse_name===r.horseName)))throw Error('全馬の独立事前評価を確認できません。');
  if(!await resultWindowOpen(db,t.date,t.venue,t.raceNo,now))return{ok:true,status:'awaiting-result-window',saved:0,externalRequests:0};
@@ -56,6 +56,6 @@ export async function scheduledAutomaticCandidates(db,now=Date.now(),target=null
  try{row=await db.prepare(`SELECT a.snapshot_json FROM lab_automatic_predictions_v1 a LEFT JOIN ${TABLE} l ON l.race_key=a.race_key LEFT JOIN ${CHECKS} c ON c.race_key=a.race_key WHERE a.race_key=? AND l.race_key IS NULL AND COALESCE(c.next_check_at,0)<=? LIMIT 1`).bind(key,now).first()}catch(e){if(/no such table/.test(String(e)))return{ok:true,status:'no-saved-automatic-prediction',saved:0,externalRequests:0};throw e}
  if(!row)return{ok:true,status:'no-due-automatic-candidate',saved:0,externalRequests:0};
  const race=JSON.parse(row.snapshot_json).race;let result;
- try{result=await labelAutomaticPrediction(db,race,now)}catch(e){if(e.saveMayHaveSucceeded)throw e;result={ok:false,status:'deferred',error:String(e.message||e),saved:0,externalRequests:0}}
+ try{result=await labelAutomaticPrediction(db,race,now,{lockReader:async()=>lock})}catch(e){if(e.saveMayHaveSucceeded)throw e;result={ok:false,status:'deferred',error:String(e.message||e),saved:0,externalRequests:0}}
  await db.prepare(`INSERT INTO ${CHECKS} VALUES(?,?,?,?) ON CONFLICT(race_key) DO UPDATE SET next_check_at=excluded.next_check_at,status=excluded.status,detail_json=excluded.detail_json`).bind(race.raceKey,now+3600000,result.available?'labelled':result.status,JSON.stringify(result.available?{labelSha256:result.labelSha256}:result)).run();return{...result,raceKey:race.raceKey};
 }

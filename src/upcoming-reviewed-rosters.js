@@ -61,3 +61,26 @@ UPCOMING_REVIEWED_ROSTERS.push({naturalPreparation:true,snapshotId:'jra-champion
  observedAt:'2026-11-29T12:00:00.000Z',rosterCoverage:{observedRunnerCount:19,declaredRunnerCount:19,complete:true},
  sourceText:'JRA 出走馬決定順一覧（特別登録）2026年11月23日発表。2026年第4回中京第2日第11競走・チャンピオンズカップ（GI）ダート1800m、特別登録19頭、出走可能16頭。これは登録馬一覧であり正式出走馬・枠番・馬番ではない。PDFテキスト抽出で「ヴァルアーシャル」と読める箇所は、同じJRA公式の特別登録レーティング順位ページの表記「ヴァルツァーシャル」と照合し、この名称を採用。優先順位・賞金・斤量・記事評価は予想特徴に転記しない。元PDFは保存しておらず、この記録SHAは原典PDFのSHAではない。\n'+championsEntries.map(([name,age])=>`${name} ${age}歳`).join('\n')+'\nJRA公式レーティング照合: https://www.jra.go.jp/news/tokubetsu/2026cc.html',runners:championsRunners
 }});
+
+// December 12/13 main-race preparation. Netkeiba is a supplemental candidate
+// roster only; it is not a JRA formal card. Names/ages were checked against the
+// currently published race entry pages on 2026-12-10. No draw, horse number,
+// jockey, weight, odds, or third-party marks are imported.
+const winterMainRosters=[
+ {date:'2026-12-12',venue:'中京',raceNo:11,raceName:'中日新聞杯',raceId:'202607040311',entries:[
+  ['アスクセクシーモア',4],['アラタマフェーヴル',5],['ヴェローチェエラ',5],['キングスコール',4],['キングズパレス',7],['グランディア',7],['サヴォアフェール',3],['サクラファレル',4],['シャイニングソード',5],['ジーティーアダマン',4],['セキトバイースト',5],['ナムラエイハブ',5],['バルナバ',4],['マテンロウレオ',7],['ミッキーゴールド',4],['ライヒスアドラー',3],['レディーヴァリュー',5],['レーゼドラマ',4]
+ ]},
+ {date:'2026-12-13',venue:'中山',raceNo:11,raceName:'カペラステークス',raceId:'202606050411',entries:[
+  ['アスタールフナ',4],['インビンシブルパパ',5],['エコロアゼル',4],['エコロレーヴ',3],['ガビーズシスター',5],['クラスペディア',4],['クロジシジョー',7],['ゲイルライダー',4],['サンライズアムール',7],['ジョーローリット',5],['ドラゴンウェルズ',4],['ドンアミティエ',6],['ナムラフランク',7],['ヒルノドゴール',5],['ブレーザー',5],['ベストグリーン',3],['マーゴットゲイン',4],['モズナナスター',4],['モンドプリューム',6],['ヤマニンチェルキ',4],['ユキマル',6],['ヨリノレジェンド',4]
+ ]}
+];
+for(const race of winterMainRosters){
+ const runners=race.entries.map(([horseName,age])=>({horseName,age}));
+ const sourceUrl='https://race.netkeiba.com/race/shutuba.html?race_id='+race.raceId;
+ UPCOMING_REVIEWED_ROSTERS.push({naturalPreparation:true,snapshotId:'netkeiba-'+race.raceId+'-reviewed-20261210-v1',record:{
+  date:race.date,venue:race.venue,raceNo:race.raceNo,raceName:race.raceName,provider:'netkeiba',kind:'expected-runners',
+  sourceUrl,observedAt:'2026-12-10T05:00:00.000Z',
+  sourceText:'netkeiba掲載の対象レース出走候補一覧を2026-12-10 14:00 JSTに照合。掲載された馬名・年齢のみを候補名簿として記録。JRA正式出馬表・枠順・馬番の代替ではない。登録取消・除外等による変更の可能性があるため、全頭確定・網羅の保証は付けない。騎手・斤量・オッズ・予想印・馬番・枠番は採用しない。元HTMLは保存しておらず、この記録SHAは原典HTMLのSHAではない。\\n'+race.entries.map(([name,age])=>name+' '+age+'歳').join('\\n'),
+  runners
+ }});
+}

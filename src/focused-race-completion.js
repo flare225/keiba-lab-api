@@ -57,7 +57,12 @@ export function prepareFocusedReviewedRoster(db,target,stamp){
 }
 export async function focusedStoredSources(db,target,stamp){
  const predraw=await readConfirmedPredraw(db,target),confirmed=predraw&&confirmedPredrawSource(predraw,stamp);
- return confirmed?[confirmed]:(await storedExpectedSources(db,target.date,target.date,target)).filter(s=>s.provider==='JRA');
+ if(confirmed)return[confirmed];
+ const stored=await storedExpectedSources(db,target.date,target.date,target);
+ // JRA remains authoritative. Use one reviewed Netkeiba snapshot only when no
+ // JRA registration/confirmed-pre-draw source exists; never merge rosters.
+ const jra=stored.filter(s=>s.provider==='JRA');
+ return jra.length?jra:stored.filter(s=>s.provider==='netkeiba').slice(0,1);
 }
 export async function collectFocusedRace(db,target,context={},deps={}){
  const now=deps.now||Date.now,stamp=now();

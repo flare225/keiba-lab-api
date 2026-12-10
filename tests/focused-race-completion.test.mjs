@@ -85,10 +85,12 @@ test('prediction and LOCK SQL contain exact target predicates with adjacent race
  assert.ok(queries.some(q=>q.includes('AND r.race_date=? AND r.venue=? AND r.race_no=?')));
  const seal=await scheduledSavedAutomaticSeal(db,{enabled:true,now:()=>stamp,target});assert.equal(seal.status,'no-due-saved-prediction');assert.ok(queries.some(q=>q.includes('AND a.race_key=?')));sql.close();
 });
-test('stored source lookup is exact before hashing and excludes non-JRA roster from focused history',async()=>{
- const {db,sql,queries}=fixture();const base={...target,raceName:'test',kind:'expected-runners',provider:'netkeiba',sourceUrl:'https://own.netkeiba.com/race/shutuba.html?race_id=202608050411',observedAt:new Date(stamp).toISOString(),sourceText:'馬名の原典を照合するための充分な本文です。対象馬',runners:[{horseName:'対象馬',age:4}]};
+test('stored source lookup is exact, prefers JRA and uses one Netkeiba supplemental roster only as fallback',async()=>{
+ const {db,sql,queries}=fixture();const base={...target,raceName:'test',kind:'expected-runners',provider:'netkeiba',sourceUrl:'https://race.netkeiba.com/race/shutuba.html?race_id=202608050411',observedAt:new Date(stamp).toISOString(),sourceText:'馬名の原典を照合するための充分な本文です。対象馬',runners:[{horseName:'対象馬',age:4}]};
  await saveExpectedRoster(db,base,stamp);sql.prepare('INSERT INTO lab_expected_roster_registry VALUES(?,?,?,?,?)').run('bad-other','2026-11-14:東京:3','corrupt unrelated record','bad',new Date(stamp).toISOString());
- queries.length=0;assert.deepEqual(await focusedStoredSources(db,target,stamp),[]);assert.ok(queries.some(q=>q.includes('WHERE race_key=? ORDER BY stored_at')));sql.close();
+ queries.length=0;const supplemental=await focusedStoredSources(db,target,stamp);assert.equal(supplemental.length,1);assert.equal(supplemental[0].provider,'netkeiba');assert.deepEqual(supplemental[0].names,['対象馬']);assert.ok(queries.some(q=>q.includes('WHERE race_key=? ORDER BY stored_at')));
+ const jra={...base,provider:'JRA',sourceUrl:'https://www.jra.go.jp/keiba/tokubetsu/pdf/2026/example.pdf',sourceText:'JRA公式の登録名簿を照合した根拠本文です。JRA対象馬',runners:[{horseName:'JRA対象馬',age:4}]};
+ await saveExpectedRoster(db,jra,stamp);const preferred=await focusedStoredSources(db,target,stamp);assert.equal(preferred.length,1);assert.equal(preferred[0].provider,'JRA');assert.deepEqual(preferred[0].names,['JRA対象馬']);sql.close();
 });
 
 test('focused collection uses real discovery before the estimated publication hour and starts history from registration',async()=>{

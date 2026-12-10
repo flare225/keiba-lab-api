@@ -6,7 +6,7 @@
     "LAB_SHARED_PAGE_ACQUISITION": "true",
     "LAB_FINISH_NEAREST_MAIN": "true",
     "LAB_COMPLETION_FOCUS": "{\"date\":\"2026-12-13\",\"venue\":\"中山\",\"raceNo\":11,\"expiresAt\":\"2026-12-13T15:20:00+09:00\"}",
-    "LAB_COMPLETION_PREPARATION_TARGETS": "[]",
+    "LAB_COMPLETION_PREPARATION_TARGETS": "[{\"date\":\"2026-12-12\",\"venue\":\"中京\",\"raceNo\":11,\"expiresAt\":\"2026-12-12T15:45:00+09:00\"}]",
     "LAB_SAVED_AUTOMATIC_LOCK": "true",
     "LAB_FOCUSED_STORED_HISTORY": "true",
     "LAB_COMPLETION_MAIN_TARGETS": "[{\"date\":\"2026-12-12\",\"venue\":\"中京\",\"raceNo\":11,\"expiresAt\":\"2026-12-12T15:45:00+09:00\"}]",

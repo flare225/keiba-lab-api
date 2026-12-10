@@ -34,11 +34,11 @@ test('only unexpired reviewed targets get forecasts and only ended targets get o
 test('release configuration activates exactly the two approved December mains',()=>{
  const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
  const p=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS),m=JSON.parse(vars.LAB_COMPLETION_MAIN_TARGETS);
- assert.equal(key(p),'2026-12-06:中京:11');
- assert.equal(p.expiresAt,'2026-12-06T06:35:00.000Z');
- assert.deepEqual(m,[{date:'2026-12-05',venue:'阪神',raceNo:11,expiresAt:'2026-12-05T15:25:00+09:00'}]);
+ assert.equal(key(p),'2026-12-13:中山:11');
+ assert.equal(p.expiresAt,'2026-12-13T06:20:00.000Z');
+ assert.deepEqual(m,[{date:'2026-12-12',venue:'中京',raceNo:11,expiresAt:'2026-12-12T15:45:00+09:00'}]);
  assert.deepEqual(JSON.parse(vars.LAB_COMPLETION_PREPARATION_TARGETS),m);
- assert.deepEqual(preparationRaceTargets(vars.LAB_COMPLETION_PREPARATION_TARGETS,p,Date.parse('2026-11-29T22:00:00+09:00')).map(key),['2026-12-05:阪神:11']);
+ assert.deepEqual(preparationRaceTargets(vars.LAB_COMPLETION_PREPARATION_TARGETS,p,Date.parse('2026-12-10T12:00:00+09:00')).map(key),['2026-12-12:中京:11']);
 });
 
 test('one natural history slot skips only no-op program deferrals and keeps race checkpoints separate',async()=>{
@@ -72,17 +72,17 @@ test('serial preparation passes a publication no-op to Sunday but stops on work 
  const focus=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS),seen=[];
  const waiting={ok:true,status:'focus-awaiting-jra-card-or-profiles',cardStatus:'awaiting-official-publication',historyStatus:'idle',externalRequests:0};
  const run=(patch={},saved=0)=>runFocusedScheduled(event,{...vars,DB:{}},focus,{
-  now:()=>Date.parse('2026-11-30T12:00:00Z'),readSeal:async()=>null,readiness:async()=>({ok:false}),storedHistory:async()=>{},
+  now:()=>Date.parse('2026-12-10T12:00:00Z'),readSeal:async()=>null,readiness:async()=>({ok:false}),storedHistory:async()=>{},
   prepareRoster:async()=>({status:saved?'roster-saved':'reviewed-candidates-already-stored',saved,externalRequests:0}),
-  collect:async(_,t)=>{seen.push(key(t));return t.venue==='阪神'?{...waiting,...patch}:{ok:true,status:'discovered',externalRequests:1}},
+  collect:async(_,t)=>{seen.push(key(t));return t.venue==='中京'?{...waiting,...patch}:{ok:true,status:'discovered',externalRequests:1}},
   coordinate:async(_,__,jobs)=>jobs.jobs.history({})
  });
  assert.equal((await run()).externalRequests,1);
- assert.deepEqual(seen,['2026-12-05:阪神:11','2026-12-06:中京:11']);
+ assert.deepEqual(seen,['2026-12-12:中京:11','2026-12-13:中山:11']);
  seen.length=0;assert.equal((await run({cardStatus:'source-storage-budget',cardStorageBudget:{reason:'page-version-limit'}})).externalRequests,1);
- assert.deepEqual(seen,['2026-12-05:阪神:11','2026-12-06:中京:11']);
+ assert.deepEqual(seen,['2026-12-12:中京:11','2026-12-13:中山:11']);
  for(const [patch,saved] of [[{cardStatus:'source-storage-budget',cardStorageBudget:{reason:'scope-byte-limit'}},0],[{cardStatus:'source-storage-budget'},0],[{cardStatus:'source-storage-budget',cardStorageBudget:{reason:'page-version-limit'},historyStatus:'cooldown'},0],[{status:'cooldown'},0],[{status:'lease-unavailable'},0],[{externalRequests:1},0],[{saveMayHaveSucceeded:true},0],[{},1]]){
-  seen.length=0;await run(patch,saved);assert.deepEqual(seen,['2026-12-05:阪神:11']);
+  seen.length=0;await run(patch,saved);assert.deepEqual(seen,['2026-12-12:中京:11']);
  }
 });
 
@@ -90,21 +90,21 @@ test('an unpublished Saturday card does not block a ready Sunday forecast or cha
  const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
  const focus=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS), ready={ok:true,remainingHorses:0,unverifiedStoredHorses:0};
  for(const [sat,sun,expected] of [
-  ['missing',ready,['中京']],
+  ['missing',ready,['中山']],
   ['missing',{...ready,unverifiedStoredHorses:1},[]],
   ['missing','sealed',[]],
   [{...ready,remainingHorses:1},ready,[]],
   ['other',ready,[]],
-  [ready,ready,['阪神']],
+  [ready,ready,['中京']],
   ['quota',ready,null]
  ]){
   const predictions=[],locks=[],sources=[];
   const run=runFocusedScheduled(event,{...vars,DB:{}},focus,{
-   now:()=>Date.parse('2026-12-03T11:30:47Z'),
-   readSeal:async(_,t)=>t.venue==='中京'&&sun==='sealed'?{available:true,locked:true,integrityVerified:true,preRaceVerified:true}:null,
+   now:()=>Date.parse('2026-12-10T11:30:47Z'),
+   readSeal:async(_,t)=>t.venue==='中山'&&sun==='sealed'?{available:true,locked:true,integrityVerified:true,preRaceVerified:true}:null,
    storedHistory:async()=>{},
    readiness:async(_,t)=>{
-    if(t.venue==='中京')return sun;
+    if(t.venue==='中山')return sun;
     if(sat==='missing')throw Error('正式出馬表が未保存です。保存後に収集します。');
     if(sat==='other')throw Error('unexpected read failure');
     if(sat==='quota')throw Object.assign(Error('read limit reached'),{d1DailyReadLimit:true});
@@ -119,6 +119,6 @@ test('an unpublished Saturday card does not block a ready Sunday forecast or cha
   await run;
   assert.deepEqual(predictions,expected);
   assert.deepEqual(locks,expected);
-  assert.deepEqual(sources,['阪神']);
+  assert.deepEqual(sources,['中京']);
  }
 });

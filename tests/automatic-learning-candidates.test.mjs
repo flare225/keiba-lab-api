@@ -28,6 +28,7 @@ test('scheduled learning requires an explicit target and verified pre-race LOCK'
  const {sql,db,queries}=await fixture();await captureAutomaticPrediction(db,target,now);results(sql);
  assert.equal((await scheduledAutomaticCandidates(db,after)).status,'target-required');
  assert.equal((await scheduledAutomaticCandidates(db,after,target)).status,'awaiting-verified-lock');
+ assert.equal((await labelAutomaticPrediction(db,target,after)).status,'awaiting-verified-lock');
  assert.equal((await readAutomaticLearningCandidate(db,target)).available,false);
  assert.equal(queries.some(q=>/SELECT a.snapshot_json FROM lab_automatic_predictions_v1/.test(q)),false);sql.close();
 });

@@ -72,7 +72,7 @@ test('serial preparation passes a publication no-op to Sunday but stops on work 
  const focus=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS),seen=[];
  const waiting={ok:true,status:'focus-awaiting-jra-card-or-profiles',cardStatus:'awaiting-official-publication',historyStatus:'idle',externalRequests:0};
  const run=(patch={},saved=0)=>runFocusedScheduled(event,{...vars,DB:{}},focus,{
-  now:()=>Date.parse('2026-11-30T12:00:00Z'),readSeal:async()=>null,readiness:async()=>({ok:false}),storedHistory:async()=>{},
+  now:()=>Date.parse('2026-12-10T12:00:00Z'),readSeal:async()=>null,readiness:async()=>({ok:false}),storedHistory:async()=>{},
   prepareRoster:async()=>({status:saved?'roster-saved':'reviewed-candidates-already-stored',saved,externalRequests:0}),
   collect:async(_,t)=>{seen.push(key(t));return t.venue==='中京'?{...waiting,...patch}:{ok:true,status:'discovered',externalRequests:1}},
   coordinate:async(_,__,jobs)=>jobs.jobs.history({})
@@ -100,7 +100,7 @@ test('an unpublished Saturday card does not block a ready Sunday forecast or cha
  ]){
   const predictions=[],locks=[],sources=[];
   const run=runFocusedScheduled(event,{...vars,DB:{}},focus,{
-   now:()=>Date.parse('2026-12-03T11:30:47Z'),
+   now:()=>Date.parse('2026-12-10T11:30:47Z'),
    readSeal:async(_,t)=>t.venue==='中山'&&sun==='sealed'?{available:true,locked:true,integrityVerified:true,preRaceVerified:true}:null,
    storedHistory:async()=>{},
    readiness:async(_,t)=>{

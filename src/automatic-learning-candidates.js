@@ -68,10 +68,16 @@ export async function exportAutomaticLearningCandidates(db,{limit=24,after=null}
  const pageSize=Math.min(24,Math.max(1,Number.isInteger(Number(limit))?Number(limit):24));
  const cursor=after===null?'':String(after);
  if(cursor.length>128)throw Error('export cursor is invalid');
- const [count,rows]=await Promise.all([
-  db.prepare(`SELECT COUNT(*) AS total FROM ${TABLE}`).first(),
-  db.prepare(`SELECT race_key,prediction_sha256,record_json,record_sha256,created_at FROM ${TABLE} WHERE race_key>? ORDER BY race_key LIMIT ?`).bind(cursor,pageSize+1).all()
- ]);
+ let count,rows;
+ try{
+  [count,rows]=await Promise.all([
+   db.prepare(`SELECT COUNT(*) AS total FROM ${TABLE}`).first(),
+   db.prepare(`SELECT race_key,prediction_sha256,record_json,record_sha256,created_at FROM ${TABLE} WHERE race_key>? ORDER BY race_key LIMIT ?`).bind(cursor,pageSize+1).all()
+  ]);
+ }catch(e){
+  if(/no such table/i.test(String(e)))return{ok:true,format:'json',schemaVersion:1,exportedAt:new Date(now).toISOString(),requestedPageSize:pageSize,exportedCount:0,totalSavedCount:0,records:[],nextCursor:null,readOnly:true,externalRequests:0};
+  throw e;
+ }
  const all=rows.results||[],page=all.slice(0,pageSize),records=[];
  for(const stored of page){
   let parsed=null,parseError=null;

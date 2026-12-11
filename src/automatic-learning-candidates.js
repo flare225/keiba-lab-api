@@ -59,3 +59,54 @@ export async function scheduledAutomaticCandidates(db,now=Date.now(),target=null
  try{result=await labelAutomaticPrediction(db,race,now,{lockReader:async()=>lock})}catch(e){if(e.saveMayHaveSucceeded)throw e;result={ok:false,status:'deferred',error:String(e.message||e),saved:0,externalRequests:0}}
  await db.prepare(`INSERT INTO ${CHECKS} VALUES(?,?,?,?) ON CONFLICT(race_key) DO UPDATE SET next_check_at=excluded.next_check_at,status=excluded.status,detail_json=excluded.detail_json`).bind(race.raceKey,now+3600000,result.available?'labelled':result.status,JSON.stringify(result.available?{labelSha256:result.labelSha256}:result)).run();return{...result,raceKey:race.raceKey};
 }
+
+
+// Export a bounded page of every stored candidate, preserving the original record and
+// the complete pre-race prediction snapshot. Invalid records remain visible with their
+// raw JSON and an explicit integrity failure instead of silently disappearing.
+export async function exportAutomaticLearningCandidates(db,{limit=24,after=null}={},now=Date.now()){
+ const pageSize=Math.min(24,Math.max(1,Number.isInteger(Number(limit))?Number(limit):24));
+ const cursor=after===null?'':String(after);
+ if(cursor.length>128)throw Error('export cursor is invalid');
+ const [count,rows]=await Promise.all([
+  db.prepare(`SELECT COUNT(*) AS total FROM ${TABLE}`).first(),
+  db.prepare(`SELECT race_key,prediction_sha256,record_json,record_sha256,created_at FROM ${TABLE} WHERE race_key>? ORDER BY race_key LIMIT ?`).bind(cursor,pageSize+1).all()
+ ]);
+ const all=rows.results||[],page=all.slice(0,pageSize),records=[];
+ for(const stored of page){
+  let parsed=null,parseError=null;
+  try{parsed=JSON.parse(stored.record_json)}catch(e){parseError=String(e.message||e)}
+  let candidateIntegrityVerified=false,originalPrediction=null,verificationError=parseError;
+  try{
+   const [date,venue,raceNo]=String(stored.race_key).split(':');
+   const read=await readAutomaticLearningCandidate(db,{date,venue,raceNo:Number(raceNo)},{includeOriginal:true});
+   if(read.available){
+    candidateIntegrityVerified=read.integrityVerified===true;
+    parsed=read.record;
+    originalPrediction=read.originalPrediction??null;
+   }else verificationError='candidate record is unavailable';
+  }catch(e){verificationError=String(e.message||e)}
+  records.push({
+   raceKey:stored.race_key,
+   predictionSha256:stored.prediction_sha256,
+   recordSha256:stored.record_sha256,
+   createdAt:stored.created_at,
+   record:parsed,
+   rawRecordJson:parsed===null?stored.record_json:undefined,
+   originalPrediction,
+   verification:{
+    recordJsonParseSucceeded:parsed!==null,
+    recordSha256Verified:await sha256(stored.record_json)===stored.record_sha256,
+    candidateIntegrityVerified,
+    originalPredictionAvailable:originalPrediction!==null,
+    error:verificationError
+   }
+  });
+ }
+ return{
+  ok:true,format:'json',schemaVersion:1,exportedAt:new Date(now).toISOString(),
+  requestedPageSize:pageSize,exportedCount:records.length,totalSavedCount:Number(count?.total)||0,
+  records,nextCursor:all.length>pageSize?page[page.length-1]?.race_key??null:null,
+  readOnly:true,externalRequests:0
+ };
+}

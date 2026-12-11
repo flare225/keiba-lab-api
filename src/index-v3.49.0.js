@@ -17,7 +17,7 @@ import {validateAutomaticReferences,readAutomaticValidation,validateAutomaticVal
 import {trainAutomaticReferences,readAutomaticTraining,validateAutomaticTrainingInput,automaticTrainingInventory,automaticTrainingSummary} from './automatic-reference-training.js';
 import {readPrecardRaceState,PRECARD_STATE_PATHS} from './precard-race-state.js';
 import {PREVIEW_GUARDS} from './expected-runner-preview-v3.30.0.js';
-import {readAutomaticLearningCandidate,labelAutomaticPrediction,scheduledAutomaticCandidates} from './automatic-learning-candidates.js';
+import {readAutomaticLearningCandidate,labelAutomaticPrediction,scheduledAutomaticCandidates,exportAutomaticLearningCandidates} from './automatic-learning-candidates.js';
 import {readReviewedUpcomingHistory,importReviewedUpcomingHistory} from './reviewed-upcoming-history.js';
 import {resolveExpectedCollectionSource} from './index-v3.46.0.js';
 import {readAutomaticPrediction,captureAutomaticPrediction,scheduledAutomaticPrediction,recoverOldAutomaticPrediction} from './automatic-pre-race-prediction.js';
@@ -188,6 +188,12 @@ export default {
    if(!['GET','POST'].includes(request.method))return Response.json({ok:false,error:'method not allowed'},{status:405,headers});
    if(typeof env.USER_MARK_WRITE_TOKEN!=='string'||env.USER_MARK_WRITE_TOKEN.length<24||request.headers.get('authorization')!=='Bearer '+env.USER_MARK_WRITE_TOKEN)return Response.json({ok:false,error:'authorized operator required'},{status:401,headers});
    try{
+    if(request.method==='GET'&&u.searchParams.get('view')==='export'){
+     const limit=Number(u.searchParams.get('limit')||24);
+     const after=u.searchParams.get('after');
+     const result=await runWithScheduledReadBudget(env.DB,db=>exportAutomaticLearningCandidates(db,{limit,after}),Date.now,'learning');
+     return Response.json({...result,version:VERSION},{headers,status:result.status==='paused'?503:200});
+    }
     if(request.method==='GET'&&u.searchParams.get('view')==='inventory'){
      const {searchParams:q}=u;
      const result=await runWithScheduledReadBudget(env.DB,db=>automaticTrainingInventory(db,{from:q.get('from'),through:q.get('through'),after:q.get('after')}),Date.now,'learning');

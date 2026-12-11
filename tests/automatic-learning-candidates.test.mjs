@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';
 import {ensureHistoryTable} from '../src/collection-profile-parser-v3.32.0.js';
 import {captureAutomaticPrediction,readAutomaticPrediction} from '../src/automatic-pre-race-prediction.js';
-import {labelAutomaticPrediction,readAutomaticLearningCandidate,scheduledAutomaticCandidates} from '../src/automatic-learning-candidates.js';
+import {labelAutomaticPrediction,readAutomaticLearningCandidate,scheduledAutomaticCandidates,exportAutomaticLearningCandidates} from '../src/automatic-learning-candidates.js';
 async function fixture(){const sql=new DatabaseSync(':memory:'),queries=[];const db={prepare(q){queries.push(q);const w=(args=[])=>({bind(...a){return w(a)},async run(){const r=sql.prepare(q).run(...args);return{meta:{changes:r.changes}}},async first(){return sql.prepare(q).get(...args)||null},async all(){return{results:sql.prepare(q).all(...args)}}});return w()}};await ensureHistoryTable(db);
  sql.exec("CREATE TABLE jra_races(race_key TEXT,race_date TEXT,venue TEXT,race_no INTEGER,race_name TEXT,surface TEXT,distance INTEGER,runner_count INTEGER);CREATE TABLE jra_runners(race_key TEXT,horse_no INTEGER,horse_name TEXT,age INTEGER,frame_no INTEGER);INSERT INTO jra_races VALUES('2026-10-18:京都:11','2026-10-18','京都',11,'秋華賞','芝',2000,2);INSERT INTO jra_runners VALUES('2026-10-18:京都:11',1,'HorseA',3,1),('2026-10-18:京都:11',2,'HorseB',3,2)");
  for(const name of ['HorseA','HorseB'])for(const date of ['2026-09-01','2026-09-15','2026-10-18'])sql.prepare('INSERT INTO jra_past_performances(horse_name,race_date,venue,race_name,surface,distance,finish_position,field_size,track_condition,source_url,fetched_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(name,date,'京都','試験','芝',2000,2,12,'良','https://www.jra.go.jp/profile','2026-10-19T00:00:00Z');sql.exec("CREATE TABLE jra_race_program(race_date TEXT,venue TEXT,race_no INTEGER,start_time TEXT,source_url TEXT);INSERT INTO jra_race_program VALUES('2026-10-18','京都',11,'15:40','https://www.jra.go.jp/program');CREATE TABLE lab_race_outcomes(race_key TEXT,horse_no INTEGER,finish_position INTEGER);CREATE TABLE lab_race_result_details(race_key TEXT,horse_no INTEGER,horse_name TEXT,finish_position INTEGER,finish_status TEXT,time_text TEXT,time_seconds REAL,corner_positions TEXT,last3f REAL,source_url TEXT,source_sha256 TEXT)");queries.length=0;return{sql,db,queries}}
@@ -31,4 +31,17 @@ test('scheduled learning requires an explicit target and verified pre-race LOCK'
  assert.equal((await labelAutomaticPrediction(db,target,after)).status,'awaiting-verified-lock');
  assert.equal((await readAutomaticLearningCandidate(db,target)).available,false);
  assert.equal(queries.some(q=>/SELECT a.snapshot_json FROM lab_automatic_predictions_v1/.test(q)),false);sql.close();
+});
+
+test('read-only JSON export preserves the full candidate and original prediction snapshot',async()=>{
+ const {sql,db}=await fixture();await captureAutomaticPrediction(db,target,now);results(sql);
+ const labelled=await labelWithVerifiedLock(db,target,after);assert.equal(labelled.saved,1);
+ const exported=await exportAutomaticLearningCandidates(db,{limit:24},after+1000);
+ assert.equal(exported.format,'json');assert.equal(exported.exportedCount,1);assert.equal(exported.totalSavedCount,1);
+ const item=exported.records[0];assert.equal(item.raceKey,'2026-10-18:京都:11');
+ assert.equal(item.record.predictionSha256,labelled.record.predictionSha256);
+ assert.equal(item.record.rows.length,2);assert.equal(item.originalPrediction.runners.length,2);
+ assert.equal(item.verification.candidateIntegrityVerified,true);
+ assert.equal(item.verification.recordSha256Verified,true);
+ assert.equal(exported.readOnly,true);sql.close();
 });

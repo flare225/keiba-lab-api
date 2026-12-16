@@ -28,8 +28,8 @@ export function focusScheduleState(target,event,stamp){
  const today=jstDay(stamp),until=jstDay(stamp+7*86400000);
  const expiry=Date.parse(target.expiresAt);
  // Pre-race work still stops at expiry. Retain only the same race's outcome
- // lane for a bounded 30-day reconciliation window; never fall back to all races.
- if(target.date>until||stamp>=expiry+30*86400000)return 'focus-expired-or-outside-window';
+ // lane for a bounded 21-day reconciliation window; never fall back to all races.
+ if(target.date>until||stamp>=expiry+21*86400000)return 'focus-expired-or-outside-window';
  if(stamp>=expiry)return event.cron==='*/3 * * * *'?'outcomes':'focus-background-deferred';
  if(target.date<today)return 'focus-expired-or-outside-window';
  return ['*/3 * * * *','0 * * * *'].includes(event.cron)?'active':'focus-background-deferred';

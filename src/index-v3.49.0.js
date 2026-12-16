@@ -45,7 +45,8 @@ import {captureSourceTrackRace,sourceTrackStatus} from './learning-source-track-
 import {learningSourceTrackPage} from './learning-source-track-page-v3.49.36.js';
 import {statusCacheKey,readStatusCache,writeStatusCache} from './status-read-cache.js';
 import {preRaceLockDispositionAudit} from './pre-race-lock-disposition-audit.js';
-export const VERSION='3.49.63';
+import {readHistoryConflictAudit} from './history-conflict-audit.js';
+export const VERSION='3.49.64';
 const historyInventories=new WeakMap();
 export default {
  async fetch(request,env,ctx){
@@ -119,6 +120,15 @@ export default {
    }catch(e){return Response.json({ok:false,version:VERSION,error:String(e.message||e)},{status:409,headers})}
   }
 
+  if(u.pathname==='/v1/lab/history-conflict-audit'){
+   const headers={'cache-control':'no-store'};
+   if(request.method!=='GET')return Response.json({ok:false,error:'read only'},{status:405,headers});
+   try{
+    const result=await runWithScheduledReadBudget(env.DB,db=>readHistoryConflictAudit(db,{date:u.searchParams.get('date'),venue:u.searchParams.get('venue'),raceNo:u.searchParams.get('race_no'),horseNos:u.searchParams.get('horse_no')}),Date.now,'learning');
+    if(result.status==='paused')return Response.json({ok:false,error:'history conflict audit paused by existing learning read budget',version:VERSION},{status:503,headers});
+    return Response.json({...result,version:VERSION},{headers});
+   }catch(e){return Response.json({ok:false,error:String(e.message||e),version:VERSION},{status:409,headers});}
+  }
   if(u.pathname==='/v1/lab/automatic-learning-candidate'){
    const headers={'cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'content-type'};
    if(request.method==='OPTIONS')return new Response(null,{status:204,headers});

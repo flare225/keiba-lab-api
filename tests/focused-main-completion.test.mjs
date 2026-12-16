@@ -35,3 +35,27 @@ test('unverified stored rows cannot freeze a Saturday forecast before supplement
  const r=await runFocusedScheduled(event,env,primary,{now:()=>tick,readiness:async(_,input)=>{assert.equal(input.verifyStoredCoverage,true);return{ok:true,remainingHorses:4,unverifiedStoredHorses:4}},predict:()=>assert.fail('unverified immutable forecast'),seal:()=>assert.fail('unverified seal'),coordinate:async()=>{coordinated++;return{ok:true}}});
  assert.equal(coordinated,1);assert.equal(r.ok,true);
 });
+
+test('reviewed historical main races remain in the bounded outcomes lane without reopening prediction or LOCK',async()=>{
+ const historical=[
+  {date:'2026-12-05',venue:'阪神',raceNo:11,expiresAt:'2026-12-05T23:59:59+09:00'},
+  {date:'2026-12-06',venue:'中京',raceNo:11,expiresAt:'2026-12-06T23:59:59+09:00'},
+  {date:'2026-12-12',venue:'中京',raceNo:11,expiresAt:'2026-12-12T15:45:00+09:00'}
+ ];
+ const focus={date:'2026-12-13',venue:'中山',raceNo:11,expiresAt:'2026-12-13T15:20:00+09:00'};
+ const env={DB:{},LAB_COMPLETION_MAIN_TARGETS:JSON.stringify(historical)};
+ const seen=[];let tick=Date.parse('2026-12-16T03:00:00Z');
+ for(let i=0;i<4;i++,tick+=1080000){
+  await runFocusedScheduled(event,env,focus,{now:()=>tick,
+   coordinate:async(e,v,o)=>o.jobs.results({}),
+   outcomes:async(_,t)=>{seen.push(t.date+':'+t.venue+':'+t.raceNo);return{status:'cooldown',externalRequests:0}},
+   predict:()=>assert.fail('historical recovery must not predict'),
+   seal:()=>assert.fail('historical recovery must not reseal'),
+   collect:()=>assert.fail('historical recovery must not restart history')
+  });
+ }
+ assert.deepEqual(new Set(seen),new Set([
+  '2026-12-13:中山:11','2026-12-12:中京:11',
+  '2026-12-05:阪神:11','2026-12-06:中京:11'
+ ]));
+});

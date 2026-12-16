@@ -25,7 +25,7 @@ test('additional mains validation fails closed and quota prevents seal/source di
  await assert.rejects(runFocusedScheduled(event,env,primary,{readiness:async()=>({ok:true,remainingHorses:0,unverifiedStoredHorses:0}),now:()=>Date.parse('2026-11-13T12:00:00Z'),predict:async()=>{throw error},seal:()=>assert.fail('quota must stop'),coordinate:()=>assert.fail('quota must stop')}),e=>e===error);
 });
 test('expired Saturday outcomes never broaden the Sunday focus or return to pre-race work',async()=>{
- const r=await runFocusedScheduled(event,env,primary,{now:()=>Date.parse('2026-11-15T07:00:00Z'),coordinate:async(e,v,o)=>o.jobs.results({}),outcomes:async(_,t)=>{assert.deepEqual(t,primary);return{status:'focus-awaiting-result-window',externalRequests:0}},predict:()=>assert.fail('no post-cutoff forecast'),seal:()=>assert.fail('no reseal')});
+ const r=await runFocusedScheduled(event,{...env,LAB_COMPLETION_MAIN_TARGETS:''},primary,{now:()=>Date.parse('2026-11-15T07:00:00Z'),coordinate:async(e,v,o)=>o.jobs.results({}),outcomes:async(_,t)=>{assert.deepEqual(t,primary);return{status:'focus-awaiting-result-window',externalRequests:0}},predict:()=>assert.fail('no post-cutoff forecast'),seal:()=>assert.fail('no reseal')});
  assert.equal(r.externalRequests,0);
 });
 
@@ -34,4 +34,28 @@ test('unverified stored rows cannot freeze a Saturday forecast before supplement
  const tick=Date.parse('2026-11-13T12:06:00Z');
  const r=await runFocusedScheduled(event,env,primary,{now:()=>tick,readiness:async(_,input)=>{assert.equal(input.verifyStoredCoverage,true);return{ok:true,remainingHorses:4,unverifiedStoredHorses:4}},predict:()=>assert.fail('unverified immutable forecast'),seal:()=>assert.fail('unverified seal'),coordinate:async()=>{coordinated++;return{ok:true}}});
  assert.equal(coordinated,1);assert.equal(r.ok,true);
+});
+
+test('reviewed historical main races remain in the bounded outcomes lane without reopening prediction or LOCK',async()=>{
+ const historical=[
+  {date:'2026-12-05',venue:'阪神',raceNo:11,expiresAt:'2026-12-05T23:59:59+09:00'},
+  {date:'2026-12-06',venue:'中京',raceNo:11,expiresAt:'2026-12-06T23:59:59+09:00'},
+  {date:'2026-12-12',venue:'中京',raceNo:11,expiresAt:'2026-12-12T15:45:00+09:00'}
+ ];
+ const focus={date:'2026-12-13',venue:'中山',raceNo:11,expiresAt:'2026-12-13T15:20:00+09:00'};
+ const env={DB:{},LAB_COMPLETION_MAIN_TARGETS:JSON.stringify(historical)};
+ const seen=[];let tick=Date.parse('2026-12-16T03:00:00Z');
+ for(let i=0;i<4;i++,tick+=1080000){
+  await runFocusedScheduled(event,env,focus,{now:()=>tick,
+   coordinate:async(e,v,o)=>o.jobs.results({}),
+   outcomes:async(_,t)=>{seen.push(t.date+':'+t.venue+':'+t.raceNo);return{status:'cooldown',externalRequests:0}},
+   predict:()=>assert.fail('historical recovery must not predict'),
+   seal:()=>assert.fail('historical recovery must not reseal'),
+   collect:()=>assert.fail('historical recovery must not restart history')
+  });
+ }
+ assert.deepEqual(new Set(seen),new Set([
+  '2026-12-13:中山:11','2026-12-12:中京:11',
+  '2026-12-05:阪神:11','2026-12-06:中京:11'
+ ]));
 });

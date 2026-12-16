@@ -46,21 +46,16 @@ for(const target of targets.slice(2)){
   }:null
  });
 }
-const priorHistoryChecks=[];
-for(const p of predictionChecks){
- const target=targets.find(t=>t.date+':'+t.venue+':'+t.raceNo===p.raceKey);
- for(const h of p.missingHistoryDetails){
-  const url=new URL('/v1/lab/automatic-prediction',API);
-  url.search=new URLSearchParams({date:target.date,venue:target.venue,race_no:String(target.raceNo),include_pending:'1',history_horse_no:String(h.horseNo)}).toString();
-  const body=await readJson(url);
-  const rows=body.storedHistory?.rows||[];
-  priorHistoryChecks.push({
-   raceKey:p.raceKey,horseNo:h.horseNo,horseName:h.horseName,
-   reason:h.reason,readOnly:body.storedHistory?.readOnly===true,
-   storedRows:rows.length,
-   rows:rows.map(r=>({date:r.race_date,venue:r.venue,raceName:r.race_name,surface:r.surface,distance:r.distance,finish:r.finish_position,last3f:r.last3f,sourceUrl:r.source_url,fetchedAt:r.fetched_at}))
-  });
- }
+const historyConflictChecks=[];
+for(const [target,horseNos] of [
+ [targets[2],[4]],
+ [targets[3],[4,11,15]]
+]){
+ const url=new URL('/v1/lab/history-conflict-audit',API);
+ url.search=new URLSearchParams({date:target.date,venue:target.venue,race_no:String(target.raceNo),horse_no:horseNos.join(',')}).toString();
+ const body=await readJson(url);
+ if(body.guardrails?.readOnly!==true||body.guardrails?.externalRequests!==0||body.guardrails?.historyRowsChanged!==false)throw Error('History conflict endpoint did not confirm read-only guardrails');
+ historyConflictChecks.push({raceKey:target.date+':'+target.venue+':'+target.raceNo,results:body.results,guardrails:body.guardrails});
 }
 const auditUrl=new URL('/v1/lab/pre-race-lock-disposition-audit',API);
 auditUrl.search=new URLSearchParams({from:'2026-12-05',through:'2026-12-13'}).toString();
@@ -73,7 +68,7 @@ const lockRows=(audit.models||[]).flatMap(model=>(model.races||[])
 const report={
  checkedAt:new Date().toISOString(),
  scope:'four explicitly reviewed main races only',
- candidates,predictionChecks,priorHistoryChecks,
+ candidates,predictionChecks,historyConflictChecks,
  lockAndResultAudit:{scopeCounts:audit.scopeCounts,matchingRaces:lockRows,
   candidateComparison:audit.candidateComparison,
   guardrails:audit.guardrails}
@@ -92,10 +87,11 @@ if(process.env.GITHUB_STEP_SUMMARY){
   ...predictionChecks.map(p=>`- ${p.name}: prediction saved=${p.available}; prediction SHA verified=${p.integrityVerified}; LOCK=${p.lock?.locked?'locked':'not locked'}; LOCK SHA=${p.lock?.snapshotSha256??'—'}; pending=${p.pendingStatus??p.lock?.pendingStatus??'—'}`),
   ...predictionChecks.flatMap(p=>p.missingHistoryDetails.map(h=>`  - 馬番${h.horseNo} ${h.horseName}: ${h.reason}; stored=${h.storedPriorRows??'unknown'}, selected=${h.selectedPriorRows}, valid=${h.validFinishRows}; warnings=${(h.warnings||[]).join(',')||'none'}`)),
   '',
-  '## Read-only prior-history rows for blocked runners',
+  '## Source-value conflict details for blocked runners',
   '',
-  ...priorHistoryChecks.map(p=>`- ${p.raceKey} 馬番${p.horseNo} ${p.horseName}: ${p.storedRows} stored rows; ${p.rows.map(r=>r.date+'/'+r.venue+'/'+r.raceName+' '+r.finish+'着 '+r.sourceUrl).join(' | ')||'no stored profile rows'}`),
+  ...historyConflictChecks.flatMap(p=>p.results.map(r=>`- ${p.raceKey} 馬番${r.horseNo} ${r.horseName}: ${(r.warnings||[]).join(',')||'no warnings'}; ${(r.conflictDetails||[]).map(d=>d.date+'/'+d.venue+' '+d.field+': '+d.observations.map(o=>o.provider+'='+o.value+' ('+o.sourceUrl+')').join(' vs ')).join(' | ')||'no conflict details'}`)),
   '',
+
   '## Pre-race LOCK and official-result audit',
   '',
   '`scopeCounts`: `'+JSON.stringify(audit.scopeCounts)+'`',

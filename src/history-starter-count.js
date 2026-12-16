@@ -1,6 +1,10 @@
 import {sha256} from './card-evidence.js';
-// JRA stewards' notice, independently matched to the complete saved result.
-const reviewedResultNotices=[{raceKey:'2026-11-21:京都:11',horseNo:16,horseName:'サイモンシュバリエ',status:'除外',sourceUrl:'https://www.jra.go.jp/news/202611/112105.html',proofKind:'reviewed-public-JRA-result-notice',publishedDate:'2026-11-21'}];
+// Reviewed JRA notice or explicit result-page scratch, independently matched to the complete saved result.
+const reviewedResultNotices=[
+ {raceKey:'2026-11-21:京都:11',horseNo:16,horseName:'サイモンシュバリエ',status:'除外',sourceUrl:'https://www.jra.go.jp/news/202611/112105.html',proofKind:'reviewed-public-JRA-result-notice',publishedDate:'2026-11-21'},
+ {raceKey:'2026-11-21:福島:11',horseNo:5,horseName:'フィーリウス',status:'取消',sourceUrl:'https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde0103202603051120261121/0D',proofKind:'reviewed-public-JRA-result-page-with-explicit-nonstarter',publishedDate:'2026-11-21'},
+ {raceKey:'2026-11-29:京都:12',horseNo:16,horseName:'ビッグシーザー',status:'取消',sourceUrl:'https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde0108202605081220261129/D7',proofKind:'reviewed-public-JRA-result-page-with-explicit-nonstarter',publishedDate:'2026-11-29'}
+];
 const nonstarters=new Set(['scratched','excluded']);
 const terminals=new Set(['finished','scratched','excluded','did-not-finish','disqualified']);
 const official=(value,path)=>{try{const u=new URL(value);return u.protocol==='https:'&&['www.jra.go.jp','jra.go.jp','www.jra.jp','jra.jp'].includes(u.hostname)&&path.test(u.pathname);}catch{return false;}};
@@ -33,7 +37,7 @@ export async function reconcileHistoryStarterCounts(db,rich,profiles,beforeDate)
   const removed=rows.filter(x=>nonstarters.has(x.finish_status)),starters=declared-removed.length;
   if(!removed.length||starters<2||rows.some(x=>x.finish_status==='finished'?(!Number.isInteger(x.finish_position)||x.finish_position<1||x.finish_position>starters):x.finish_position!=null))return r;
   const finished=rows.filter(x=>x.finish_status==='finished');if(new Set(finished.map(x=>x.finish_position)).size!==finished.length)return r;
-  const evidence=removed.map(x=>verified.find(w=>w.raceKey===r.race_key&&w.horseNo===x.horse_no&&w.horseName===x.horse_name&&w.status===(x.finish_status==='scratched'?'取消':'除外')));
+  const evidence=removed.map(x=>verified.find(w=>w.raceKey===r.race_key&&w.horseNo===x.horse_no&&w.horseName===x.horse_name&&w.status===(x.finish_status==='scratched'?'取消':'除外')&&(w.proofKind!=='reviewed-public-JRA-result-page-with-explicit-nonstarter'||w.sourceUrl===r.source_url)));
   if(evidence.some(x=>!x)||!profiles.some(p=>p.race_date===r.race_date&&p.venue===r.venue&&Number(p.field_size)===starters))return r;
   return{...r,field_size:starters,declared_field_size:declared,field_size_basis:{kind:'complete-result-with-verified-nonstarters',declared,starters,resultSourceUrl:r.source_url,withdrawals:evidence}};
  });

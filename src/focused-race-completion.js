@@ -28,8 +28,8 @@ export function focusScheduleState(target,event,stamp){
  const today=jstDay(stamp),until=jstDay(stamp+7*86400000);
  const expiry=Date.parse(target.expiresAt);
  // Pre-race work still stops at expiry. Retain only the same race's outcome
- // lane for a bounded 24h reconciliation window; never fall back to all races.
- if(target.date>until||stamp>=expiry+86400000)return 'focus-expired-or-outside-window';
+ // lane for a bounded 30-day reconciliation window; never fall back to all races.
+ if(target.date>until||stamp>=expiry+30*86400000)return 'focus-expired-or-outside-window';
  if(stamp>=expiry)return event.cron==='*/3 * * * *'?'outcomes':'focus-background-deferred';
  if(target.date<today)return 'focus-expired-or-outside-window';
  return ['*/3 * * * *','0 * * * *'].includes(event.cron)?'active':'focus-background-deferred';
@@ -41,7 +41,7 @@ function additionalMainTargets(value,focus){
  const list=JSON.parse(value);
  if(!Array.isArray(list)||!list.length||list.length>8)throw Error('Preparation requires one to eight explicit main races');
  const targets=list.map(v=>focusedRaceTarget(JSON.stringify(v)));
- if(targets.some(t=>!t||![11,12].includes(t.raceNo)||t.date>focus.date||t.date<jstDay(Date.parse(focus.expiresAt)-6*86400000)||key(t)===key(focus))||new Set(targets.map(t=>`${t.date}:${t.venue}:${t.raceNo}`)).size!==targets.length)throw Error('Preparation targets must be distinct main races in the reviewed focus week');
+ if(targets.some(t=>!t||![11,12].includes(t.raceNo)||t.date>focus.date||t.date<jstDay(Date.parse(focus.expiresAt)-14*86400000)||key(t)===key(focus))||new Set(targets.map(t=>`${t.date}:${t.venue}:${t.raceNo}`)).size!==targets.length)throw Error('Preparation targets must be distinct main races in the reviewed focus window (14 days)');
  return targets;
 }
 export function preparationRaceTargets(value,focus,stamp){

@@ -27,6 +27,24 @@ for(const target of targets){
   labelSha256:body.labelSha256??null
  });
 }
+const predictionChecks=[];
+for(const target of targets.slice(2)){
+ const url=new URL('/v1/lab/automatic-prediction',API);
+ url.search=new URLSearchParams({date:target.date,venue:target.venue,race_no:String(target.raceNo),include_pending:'1',include_lock:'1'}).toString();
+ const body=await readJson(url);
+ predictionChecks.push({
+  name:target.name,raceKey:`${target.date}:${target.venue}:${target.raceNo}`,
+  available:body.available===true,integrityVerified:body.integrityVerified===true,
+  modelVersion:body.snapshot?.modelVersion??null,snapshotSha256:body.snapshotSha256??null,
+  pendingStatus:body.pending?.status??null,
+  lock:body.lock?{
+   available:body.lock.available===true,locked:body.lock.locked===true,
+   integrityVerified:body.lock.integrityVerified===true,preRaceVerified:body.lock.preRaceVerified===true,
+   snapshotSha256:body.lock.snapshotSha256??null,lockedAt:body.lock.lockedAt??null,
+   status:body.lock.status??null,pendingStatus:body.lock.pending?.status??null
+  }:null
+ });
+}
 const auditUrl=new URL('/v1/lab/pre-race-lock-disposition-audit',API);
 auditUrl.search=new URLSearchParams({from:'2026-12-05',through:'2026-12-13'}).toString();
 const audit=await readJson(auditUrl,{requireOk:false});
@@ -51,6 +69,10 @@ if(process.env.GITHUB_STEP_SUMMARY){
   '| Race | Candidate | Integrity | Rows | Model | Prediction SHA | Result SHA | Label SHA |',
   '|---|---:|---:|---:|---|---|---|---|',
   ...candidates.map(c=>`| ${c.name} | ${c.available?'saved':'not saved'} | ${c.integrityVerified?'verified':'—'} | ${c.rowCount} | ${c.modelVersion??'—'} | ${c.predictionSha256??'—'} | ${c.resultSha256??'—'} | ${c.labelSha256??'—'} |`),
+  '',
+  '## Saved prediction and pre-race LOCK for the two December mains',
+  '',
+  ...predictionChecks.map(p=>`- ${p.name}: prediction saved=${p.available}; prediction SHA verified=${p.integrityVerified}; LOCK=${p.lock?.locked?'locked':'not locked'}; LOCK SHA=${p.lock?.snapshotSha256??'—'}; pending=${p.pendingStatus??p.lock?.pendingStatus??'—'}`),
   '',
   '## Pre-race LOCK and official-result audit',
   '',

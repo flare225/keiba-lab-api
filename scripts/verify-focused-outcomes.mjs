@@ -56,7 +56,7 @@ const lockRows=(audit.models||[]).flatMap(model=>(model.races||[])
 const report={
  checkedAt:new Date().toISOString(),
  scope:'four explicitly reviewed main races only',
- candidates,
+ candidates,predictionChecks,
  lockAndResultAudit:{scopeCounts:audit.scopeCounts,matchingRaces:lockRows,
   candidateComparison:audit.candidateComparison,
   guardrails:audit.guardrails}

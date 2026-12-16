@@ -30,7 +30,8 @@ test('expiry changes only the same target result lane, retains rotation, never p
   await runFocusedScheduled({cron:'*/3 * * * *',scheduledTime:tick},{DB:f.db},target,{now:()=>tick,predict:()=>assert.fail('post cutoff prediction'),seal:()=>assert.fail('post cutoff seal'),collect:()=>assert.fail('post cutoff history'),outcomes:async(_,t)=>{assert.deepEqual(t,target);calls++;return{status:'cooldown',externalRequests:0}}});tick+=360000;
  }
  assert.equal(calls,2);
- assert.equal(focusScheduleState(target,{cron:'*/3 * * * *'},Date.parse(target.expiresAt)+86400000),'focus-expired-or-outside-window');f.sql.close();
+ assert.equal(focusScheduleState(target,{cron:'*/3 * * * *'},Date.parse(target.expiresAt)+86400000),'outcomes');
+ assert.equal(focusScheduleState(target,{cron:'*/3 * * * *'},Date.parse(target.expiresAt)+21*86400000),'focus-expired-or-outside-window');f.sql.close();
 });
 test('target discovery respects durable receipt and a source discovery consumes only its one existing request slot',async()=>{
  const f=await fixtureDatabase();await ensureResultSources(f.db);await ensureEvidenceTable(f.db);

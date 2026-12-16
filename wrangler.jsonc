@@ -9,7 +9,7 @@
     "LAB_COMPLETION_PREPARATION_TARGETS": "[{\"date\":\"2026-12-12\",\"venue\":\"中京\",\"raceNo\":11,\"expiresAt\":\"2026-12-12T15:45:00+09:00\"}]",
     "LAB_SAVED_AUTOMATIC_LOCK": "true",
     "LAB_FOCUSED_STORED_HISTORY": "true",
-    "LAB_COMPLETION_MAIN_TARGETS": "[{\"date\":\"2026-12-12\",\"venue\":\"中京\",\"raceNo\":11,\"expiresAt\":\"2026-12-12T15:45:00+09:00\"}]",
+    "LAB_COMPLETION_MAIN_TARGETS": "[{\"date\":\"2026-12-12\",\"venue\":\"中京\",\"raceNo\":11,\"expiresAt\":\"2026-12-12T15:45:00+09:00\"},{\"date\":\"2026-12-05\",\"venue\":\"阪神\",\"raceNo\":11,\"expiresAt\":\"2026-12-05T23:59:59+09:00\"},{\"date\":\"2026-12-06\",\"venue\":\"中京\",\"raceNo\":11,\"expiresAt\":\"2026-12-06T23:59:59+09:00\"}]",
     "LAB_CARD_COMPLETION_PRIORITIES": "[\"2026-10-25:京都:3\",\"2026-10-25:京都:8\",\"2026-10-25:京都:9\",\"2026-10-25:京都:10\"]"
   },
   "d1_databases": [

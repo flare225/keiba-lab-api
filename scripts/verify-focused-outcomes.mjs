@@ -37,6 +37,7 @@ for(const target of targets.slice(2)){
   available:body.available===true,integrityVerified:body.integrityVerified===true,
   modelVersion:body.snapshot?.modelVersion??null,snapshotSha256:body.snapshotSha256??null,
   pendingStatus:body.pending?.status??null,
+  missingHistoryDetails:Array.isArray(body.pending?.detail?.missingHistoryDetails)?body.pending.detail.missingHistoryDetails.map(h=>({horseNo:h.horseNo,horseName:h.horseName,reason:h.reason,storedPriorRows:h.storedPriorRows,selectedPriorRows:h.selectedPriorRows,validFinishRows:h.validFinishRows,warnings:h.warnings})):[],
   lock:body.lock?{
    available:body.lock.available===true,locked:body.lock.locked===true,
    integrityVerified:body.lock.integrityVerified===true,preRaceVerified:body.lock.preRaceVerified===true,
@@ -73,6 +74,7 @@ if(process.env.GITHUB_STEP_SUMMARY){
   '## Saved prediction and pre-race LOCK for the two December mains',
   '',
   ...predictionChecks.map(p=>`- ${p.name}: prediction saved=${p.available}; prediction SHA verified=${p.integrityVerified}; LOCK=${p.lock?.locked?'locked':'not locked'}; LOCK SHA=${p.lock?.snapshotSha256??'—'}; pending=${p.pendingStatus??p.lock?.pendingStatus??'—'}`),
+  ...predictionChecks.flatMap(p=>p.missingHistoryDetails.map(h=>`  - 馬番${h.horseNo} ${h.horseName}: ${h.reason}; stored=${h.storedPriorRows??'unknown'}, selected=${h.selectedPriorRows}, valid=${h.validFinishRows}; warnings=${(h.warnings||[]).join(',')||'none'}`)),
   '',
   '## Pre-race LOCK and official-result audit',
   '',

@@ -29,7 +29,7 @@ test('invalid, duplicate, or absent horse numbers fail closed before history rea
  const guarded={...deps,assessmentContext:async()=>{reads++;return context},historyForExpected:async()=>{reads++;return{}}};
  await assert.rejects(readHistoryConflictAudit({}, {...target,horseNos:'4,4'},guarded),/重複なし/);
  await assert.rejects(readHistoryConflictAudit({}, {...target,horseNos:'18'},guarded),/正式出馬表にありません/);
- assert.equal(reads,2);
+ assert.equal(reads,1);
 });
 
 test('missing official card fails closed without reading history',async()=>{

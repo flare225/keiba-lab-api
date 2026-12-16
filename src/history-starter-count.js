@@ -1,5 +1,5 @@
 import {sha256} from './card-evidence.js';
-// JRA stewards' notice, independently matched to the complete saved result.
+// Reviewed JRA notice or explicit result-page scratch, independently matched to the complete saved result.
 const reviewedResultNotices=[
  {raceKey:'2026-11-21:京都:11',horseNo:16,horseName:'サイモンシュバリエ',status:'除外',sourceUrl:'https://www.jra.go.jp/news/202611/112105.html',proofKind:'reviewed-public-JRA-result-notice',publishedDate:'2026-11-21'},
  {raceKey:'2026-11-21:福島:11',horseNo:5,horseName:'フィーリウス',status:'取消',sourceUrl:'https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde0103202603051120261121/0D',proofKind:'reviewed-public-JRA-result-page-with-explicit-nonstarter',publishedDate:'2026-11-21'},

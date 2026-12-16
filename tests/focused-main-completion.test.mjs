@@ -25,7 +25,7 @@ test('additional mains validation fails closed and quota prevents seal/source di
  await assert.rejects(runFocusedScheduled(event,env,primary,{readiness:async()=>({ok:true,remainingHorses:0,unverifiedStoredHorses:0}),now:()=>Date.parse('2026-11-13T12:00:00Z'),predict:async()=>{throw error},seal:()=>assert.fail('quota must stop'),coordinate:()=>assert.fail('quota must stop')}),e=>e===error);
 });
 test('expired Saturday outcomes never broaden the Sunday focus or return to pre-race work',async()=>{
- const r=await runFocusedScheduled(event,env,primary,{now:()=>Date.parse('2026-11-15T07:00:00Z'),coordinate:async(e,v,o)=>o.jobs.results({}),outcomes:async(_,t)=>{assert.deepEqual(t,primary);return{status:'focus-awaiting-result-window',externalRequests:0}},predict:()=>assert.fail('no post-cutoff forecast'),seal:()=>assert.fail('no reseal')});
+ const r=await runFocusedScheduled(event,{...env,LAB_COMPLETION_MAIN_TARGETS:''},primary,{now:()=>Date.parse('2026-11-15T07:00:00Z'),coordinate:async(e,v,o)=>o.jobs.results({}),outcomes:async(_,t)=>{assert.deepEqual(t,primary);return{status:'focus-awaiting-result-window',externalRequests:0}},predict:()=>assert.fail('no post-cutoff forecast'),seal:()=>assert.fail('no reseal')});
  assert.equal(r.externalRequests,0);
 });
 

@@ -5,12 +5,12 @@ const targets=[
  {name:'Chunichi Shimbun Hai',date:'2026-12-12',venue:'中京',raceNo:11},
  {name:'Capella Stakes',date:'2026-12-13',venue:'中山',raceNo:11}
 ];
-async function readJson(url){
+async function readJson(url,{requireOk=true}={}){
  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000),headers:{accept:'application/json'}});
  const text=await response.text();
  if(!response.ok)throw Error(`GET ${new URL(url).pathname} returned HTTP ${response.status}: ${text.slice(0,240)}`);
  let body;try{body=JSON.parse(text)}catch{throw Error('Read-only endpoint returned invalid JSON')}
- if(body?.ok!==true)throw Error('Read-only endpoint did not confirm ok=true');
+ if(requireOk&&body?.ok!==true)throw Error('Read-only endpoint did not confirm ok=true');
  return body;
 }
 const candidates=[];
@@ -29,7 +29,8 @@ for(const target of targets){
 }
 const auditUrl=new URL('/v1/lab/pre-race-lock-disposition-audit',API);
 auditUrl.search=new URLSearchParams({from:'2026-12-05',through:'2026-12-13'}).toString();
-const audit=await readJson(auditUrl);
+const audit=await readJson(auditUrl,{requireOk:false});
+if(audit.guardrails?.readOnly!==true||audit.guardrails?.trainingExecuted!==false||audit.guardrails?.candidateSupplementation!==false)throw Error('LOCK/result audit did not confirm read-only guardrails');
 const raceKeys=new Set(targets.map(t=>`${t.date}:${t.venue}:${t.raceNo}`));
 const lockRows=(audit.models||[]).flatMap(model=>(model.races||[])
  .filter(r=>raceKeys.has(r.raceKey))

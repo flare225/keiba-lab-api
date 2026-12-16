@@ -1,0 +1,32 @@
+name: Read-only focused outcome verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-focused-outcomes.yml'
+      - 'scripts/verify-focused-outcomes.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keiba-lab-focused-outcome-readback
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Syntax-check readback script
+        run: node --check scripts/verify-focused-outcomes.mjs
+      - name: Read four reviewed race candidates and LOCK/result audit
+        run: node scripts/verify-focused-outcomes.mjs

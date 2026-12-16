@@ -39,5 +39,7 @@ jobs:
           echo "Active Worker: $active"
       - name: Syntax check active Worker
         run: node --check "${{ steps.active.outputs.path }}"
+      - name: Syntax check focused readback script
+        run: node --check scripts/verify-focused-outcomes.mjs
       - name: Run test suite
         run: node --test tests/*.test.mjs

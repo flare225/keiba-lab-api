@@ -72,3 +72,58 @@ test('the production inventory adapter passes reconciliation reads through and u
   assert.equal(report.dbWrites,0);assert.equal(report.externalSourceRequests,0);
  }finally{sql.close()}
 });
+ 
+async function reviewedScratchFixture(spec){
+ const sql=new DatabaseSync(':memory:');
+ sql.exec(`CREATE TABLE jra_runners(horse_name TEXT,race_key TEXT,horse_no INTEGER,age INTEGER);
+ CREATE TABLE jra_races(race_key TEXT,race_date TEXT,venue TEXT,race_name TEXT,surface TEXT,distance INTEGER,runner_count INTEGER,race_no INTEGER);
+ CREATE TABLE lab_race_outcomes(race_key TEXT,horse_no INTEGER,finish_position INTEGER);
+ CREATE TABLE lab_race_result_details(race_key TEXT,horse_no INTEGER,finish_position INTEGER,finish_status TEXT,time_text TEXT,time_seconds REAL,corner_positions TEXT,last3f REAL,source_url TEXT);
+ CREATE TABLE jra_past_performances(horse_name TEXT,race_date TEXT,venue TEXT,race_name TEXT,surface TEXT,distance INTEGER,finish_position INTEGER,field_size INTEGER,time_text TEXT,last3f REAL,corner_positions TEXT,track_condition TEXT,source_url TEXT);
+ CREATE TABLE lab_prior_detail_evidence(detail_json TEXT,result_url TEXT,fetched_at TEXT);
+ CREATE TABLE lab_card_withdrawals_v1(race_key TEXT,horse_no INTEGER,horse_name TEXT,status TEXT,proof_json TEXT,proof_sha256 TEXT,card_source_sha256 TEXT,recorded_at TEXT);`);
+ sql.prepare('INSERT INTO jra_races VALUES(?,?,?,?,?,?,?,?)').run(spec.raceKey,spec.raceDate,spec.venue,spec.raceName,'芝',spec.distance,spec.declared,spec.raceNo);
+ const targets=new Map(spec.targets.map(t=>[t.horseNo,t]));
+ const used=new Set(spec.targets.map(t=>t.finish));
+ const remaining=Array.from({length:spec.starters},(_,i)=>i+1).filter(n=>!used.has(n));
+ let cursor=0;
+ for(let no=1;no<=spec.declared;no++){
+  const target=targets.get(no);
+  const scratched=no===spec.scratchNo;
+  const horseName=target?.horseName||(scratched?spec.scratchName:'他馬'+no);
+  sql.prepare('INSERT INTO jra_runners VALUES(?,?,?,?)').run(horseName,spec.raceKey,no,spec.targetAge);
+  const finish=scratched?null:target?.finish??remaining[cursor++];
+  sql.prepare('INSERT INTO lab_race_result_details VALUES(?,?,?,?,?,?,?,?,?)').run(spec.raceKey,no,finish,scratched?'scratched':'finished',scratched?null:'1:34.5',scratched?null:94.5,null,scratched?null:34.5,spec.sourceUrl);
+  if(target)sql.prepare('INSERT INTO jra_past_performances VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(target.horseName,spec.raceDate,spec.venue,spec.raceName,'芝',spec.distance,target.finish,spec.starters,'1:34.5',34.5,null,'良',spec.profileUrl);
+ }
+ const db={prepare(q){const w=(args=[])=>({bind(...a){return w(a)},async all(){return{results:sql.prepare(q).all(...args)}}});return w()}};
+ return{sql,db};
+}
+
+test('official JRA result pages reconcile pre-scratch declared fields with actual starter counts for the December main-race histories',async()=>{
+ const cases=[
+  {raceKey:'2026-11-21:福島:11',raceDate:'2026-11-21',venue:'福島',raceNo:11,raceName:'福島記念',distance:2000,declared:16,starters:15,scratchNo:5,scratchName:'フィーリウス',sourceUrl:'https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde0103202603051120261121/0D',profileUrl:'https://www.jra.go.jp/JRADB/accessU.html?CNAME=pw01dud002022106633/1F',targetDate:'2026-12-12',targetAge:4,targets:[{horseNo:6,horseName:'バルナバ',finish:10}]},
+  {raceKey:'2026-11-29:京都:12',raceDate:'2026-11-29',venue:'京都',raceNo:12,raceName:'京阪杯',distance:1200,declared:18,starters:17,scratchNo:16,scratchName:'ビッグシーザー',sourceUrl:'https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde0108202605081220261129/D7',profileUrl:'https://www.jra.go.jp/JRADB/accessD.html?CNAME=pw01dde0106202605041120261213%2FB9',targetDate:'2026-12-13',targetAge:5,targets:[{horseNo:14,horseName:'クラスペディア',finish:5},{horseNo:11,horseName:'インビンシブルパパ',finish:4},{horseNo:2,horseName:'モズナナスター',finish:16}]}
+ ];
+ for(const spec of cases){
+  const {sql,db}=await reviewedScratchFixture(spec);
+  try{
+   for(const runner of spec.targets){
+    const history=await historyForExpected(db,{date:spec.targetDate,venue:spec.targetDate==='2026-12-12'?'中京':'中山',raceNo:11,age:spec.targetAge,surface:spec.targetDate==='2026-12-12'?'芝':'ダート',distance:spec.targetDate==='2026-12-12'?2000:1200,snapshotId:'no-expected-supplement'},runner.horseName);
+    assert.equal(history.available,true,spec.raceKey+':'+runner.horseName);
+    assert.equal(history.recent[0].fieldSize,spec.starters);
+    assert.equal(history.recent[0].fieldSizeBasis.kind,'complete-result-with-verified-nonstarters');
+    assert.equal(history.recent[0].fieldSizeBasis.declared,spec.declared);
+    assert.equal(history.recent[0].fieldSizeBasis.starters,spec.starters);
+    const official=history.recent[0].sourceEvidence.find(x=>x.provider==='official-result');
+    const profile=history.recent[0].sourceEvidence.find(x=>x.provider==='stored-profile-history');
+    assert.equal(official.values.fieldSize,spec.declared);
+    assert.equal(official.comparisonValues.fieldSize,spec.starters);
+    assert.equal(profile.values.fieldSize,spec.starters);
+    assert.deepEqual(history.conflictDetails,[]);
+   }
+   assert.equal(sql.prepare('SELECT runner_count FROM jra_races').get().runner_count,spec.declared);
+   assert.equal(sql.prepare('SELECT COUNT(*) n FROM lab_race_result_details WHERE finish_status=\'scratched\'').get().n,1);
+  }finally{sql.close()}
+ }
+});

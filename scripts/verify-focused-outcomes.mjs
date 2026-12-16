@@ -37,7 +37,7 @@ for(const target of targets.slice(2)){
   available:body.available===true,integrityVerified:body.integrityVerified===true,
   modelVersion:body.snapshot?.modelVersion??null,snapshotSha256:body.snapshotSha256??null,
   pendingStatus:body.pending?.status??null,
-  missingHistoryDetails:Array.isArray(body.pending?.detail?.missingHistoryDetails)?body.pending.detail.missingHistoryDetails.map(h=>({horseNo:h.horseNo,horseName:h.horseName,reason:h.reason,storedPriorRows:h.storedPriorRows,selectedPriorRows:h.selectedPriorRows,validFinishRows:h.validFinishRows,warnings:h.warnings})):[],
+  missingHistoryDetails:Array.isArray(body.pending?.detail?.missingHistoryDetails)?body.pending.detail.missingHistoryDetails.map(h=>({horseNo:h.horseNo,horseName:h.horseName,reason:h.reason,storedPriorRows:h.storedPriorRows,selectedPriorRows:h.selectedPriorRows,validFinishRows:h.validFinishRows,warnings:h.warnings,notes:h.notes})):[],
   lock:body.lock?{
    available:body.lock.available===true,locked:body.lock.locked===true,
    integrityVerified:body.lock.integrityVerified===true,preRaceVerified:body.lock.preRaceVerified===true,
@@ -45,6 +45,22 @@ for(const target of targets.slice(2)){
    status:body.lock.status??null,pendingStatus:body.lock.pending?.status??null
   }:null
  });
+}
+const priorHistoryChecks=[];
+for(const p of predictionChecks){
+ const target=targets.find(t=>t.date+':'+t.venue+':'+t.raceNo===p.raceKey);
+ for(const h of p.missingHistoryDetails){
+  const url=new URL('/v1/lab/automatic-prediction',API);
+  url.search=new URLSearchParams({date:target.date,venue:target.venue,race_no:String(target.raceNo),include_pending:'1',history_horse_no:String(h.horseNo)}).toString();
+  const body=await readJson(url);
+  const rows=body.storedHistory?.rows||[];
+  priorHistoryChecks.push({
+   raceKey:p.raceKey,horseNo:h.horseNo,horseName:h.horseName,
+   reason:h.reason,readOnly:body.storedHistory?.readOnly===true,
+   storedRows:rows.length,
+   rows:rows.map(r=>({date:r.race_date,venue:r.venue,raceName:r.race_name,surface:r.surface,distance:r.distance,finish:r.finish_position,last3f:r.last3f,sourceUrl:r.source_url,fetchedAt:r.fetched_at}))
+  });
+ }
 }
 const auditUrl=new URL('/v1/lab/pre-race-lock-disposition-audit',API);
 auditUrl.search=new URLSearchParams({from:'2026-12-05',through:'2026-12-13'}).toString();
@@ -57,7 +73,7 @@ const lockRows=(audit.models||[]).flatMap(model=>(model.races||[])
 const report={
  checkedAt:new Date().toISOString(),
  scope:'four explicitly reviewed main races only',
- candidates,predictionChecks,
+ candidates,predictionChecks,priorHistoryChecks,
  lockAndResultAudit:{scopeCounts:audit.scopeCounts,matchingRaces:lockRows,
   candidateComparison:audit.candidateComparison,
   guardrails:audit.guardrails}
@@ -75,6 +91,10 @@ if(process.env.GITHUB_STEP_SUMMARY){
   '',
   ...predictionChecks.map(p=>`- ${p.name}: prediction saved=${p.available}; prediction SHA verified=${p.integrityVerified}; LOCK=${p.lock?.locked?'locked':'not locked'}; LOCK SHA=${p.lock?.snapshotSha256??'—'}; pending=${p.pendingStatus??p.lock?.pendingStatus??'—'}`),
   ...predictionChecks.flatMap(p=>p.missingHistoryDetails.map(h=>`  - 馬番${h.horseNo} ${h.horseName}: ${h.reason}; stored=${h.storedPriorRows??'unknown'}, selected=${h.selectedPriorRows}, valid=${h.validFinishRows}; warnings=${(h.warnings||[]).join(',')||'none'}`)),
+  '',
+  '## Read-only prior-history rows for blocked runners',
+  '',
+  ...priorHistoryChecks.map(p=>`- ${p.raceKey} 馬番${p.horseNo} ${p.horseName}: ${p.storedRows} stored rows; ${p.rows.map(r=>r.date+'/'+r.venue+'/'+r.raceName+' '+r.finish+'着 '+r.sourceUrl).join(' | ')||'no stored profile rows'}`),
   '',
   '## Pre-race LOCK and official-result audit',
   '',

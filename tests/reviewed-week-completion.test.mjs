@@ -22,7 +22,7 @@ test('hourly provisional preparation rotates within all reviewed mains without e
 });
 test('old expired focus and invalid reviewed targets remain closed; no broad fallback',async()=>{
  const now=()=>Date.parse('2026-11-18T09:00:00Z');
- const old={...primary,date:'2026-11-15',expiresAt:'2026-11-15T15:35:00+09:00'};
+ const old={...primary,date:'2026-10-15',expiresAt:'2026-10-15T15:35:00+09:00'};
  const r=await runFocusedScheduled(event,{DB:{}},old,{now,coordinate:()=>assert.fail('no fallback')});assert.equal(r.status,'focus-expired-or-outside-window');
  for(const targets of [[primary],[...mains,mains[0]],[{...mains[0],date:'2026-11-24'}],[{...mains[0],date:'2026-11-16',expiresAt:'2026-11-16T15:00:00+09:00'}],[{...mains[0],raceNo:10}]])await assert.rejects(runFocusedScheduled(event,{...env,LAB_COMPLETION_MAIN_TARGETS:JSON.stringify(targets)},primary,{now}));
 });
@@ -31,13 +31,17 @@ test('only unexpired reviewed targets get forecasts and only ended targets get o
  for(let i=0;i<9;i++)await runFocusedScheduled(event,env,primary,{now:()=>stamp+i*360000,readiness:async()=>({ok:true,remainingHorses:0,unverifiedStoredHorses:0}),predict:async(_,n,t)=>assert.equal(t.date,'2026-11-23'),seal:async()=>{},coordinate:async(e,v,o)=>o.jobs.results({}),outcomes:async(_,t)=>{seen.push(t);assert.equal(focusScheduleState(t,event,stamp),'outcomes');return{externalRequests:0}}});
  assert(seen.length>0);assert(seen.every(t=>t.date!=='2026-11-23'));
 });
-test('release configuration activates exactly the two approved December mains',()=>{
+test('release configuration keeps December mains and explicit historical outcome targets',()=>{
  const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
  const p=focusedRaceTarget(vars.LAB_COMPLETION_FOCUS),m=JSON.parse(vars.LAB_COMPLETION_MAIN_TARGETS);
  assert.equal(key(p),'2026-12-13:中山:11');
  assert.equal(p.expiresAt,'2026-12-13T06:20:00.000Z');
- assert.deepEqual(m,[{date:'2026-12-12',venue:'中京',raceNo:11,expiresAt:'2026-12-12T15:45:00+09:00'}]);
- assert.deepEqual(JSON.parse(vars.LAB_COMPLETION_PREPARATION_TARGETS),m);
+ assert.deepEqual(m,[
+  {date:'2026-12-12',venue:'中京',raceNo:11,expiresAt:'2026-12-12T15:45:00+09:00'},
+  {date:'2026-12-05',venue:'阪神',raceNo:11,expiresAt:'2026-12-05T23:59:59+09:00'},
+  {date:'2026-12-06',venue:'中京',raceNo:11,expiresAt:'2026-12-06T23:59:59+09:00'}
+ ]);
+ assert.deepEqual(JSON.parse(vars.LAB_COMPLETION_PREPARATION_TARGETS),[m[0]]);
  assert.deepEqual(preparationRaceTargets(vars.LAB_COMPLETION_PREPARATION_TARGETS,p,Date.parse('2026-12-10T12:00:00+09:00')).map(key),['2026-12-12:中京:11']);
 });
 

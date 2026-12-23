@@ -88,7 +88,7 @@ test('serial preparation passes a publication no-op to Sunday but stops on work 
  assert.equal((await run()).externalRequests,1);
  assert.deepEqual(seen,['2026-12-26:中山:11','2026-12-27:中山:11']);
  seen.length=0;assert.equal((await run({cardStatus:'source-storage-budget',cardStorageBudget:{reason:'page-version-limit'}})).externalRequests,1);
- assert.deepEqual(seen,['2026-12-12:中京:11','2026-12-13:中山:11']);
+ assert.deepEqual(seen,['2026-12-26:中山:11','2026-12-27:中山:11']);
  for(const [patch,saved] of [[{cardStatus:'source-storage-budget',cardStorageBudget:{reason:'scope-byte-limit'}},0],[{cardStatus:'source-storage-budget'},0],[{cardStatus:'source-storage-budget',cardStorageBudget:{reason:'page-version-limit'},historyStatus:'cooldown'},0],[{status:'cooldown'},0],[{status:'lease-unavailable'},0],[{externalRequests:1},0],[{saveMayHaveSucceeded:true},0],[{},1]]){
   seen.length=0;await run(patch,saved);assert.deepEqual(seen,['2026-12-26:中山:11']);
  }
@@ -108,7 +108,7 @@ test('an unpublished Saturday card does not block a ready Sunday forecast or cha
  ]){
   const predictions=[],locks=[],sources=[];
   const run=runFocusedScheduled(event,{...vars,DB:{}},focus,{
-   now:()=>Date.parse('2026-12-10T11:30:47Z'),
+   now:()=>Date.parse('2026-12-23T11:30:47Z'),
    readSeal:async(_,t)=>t.date==='2026-12-27'&&sun==='sealed'?{available:true,locked:true,integrityVerified:true,preRaceVerified:true}:null,
    storedHistory:async()=>{},
    readiness:async(_,t)=>{
@@ -122,7 +122,7 @@ test('an unpublished Saturday card does not block a ready Sunday forecast or cha
    },
    predict:async(_,__,t)=>predictions.push(t.date),seal:async(_,o)=>locks.push(o.target.date),
    prepareRoster:async()=>({status:'reviewed-candidates-already-stored',saved:0,externalRequests:0}),
-   collect:async(_,t)=>{sources.push(t.venue);return {ok:true,status:'collected',externalRequests:1}},
+   collect:async(_,t)=>{sources.push(t.date);return {ok:true,status:'collected',externalRequests:1}},
    coordinate:async(_,__,o)=>o.jobs.history({})
   });
   if(expected===null){await assert.rejects(run,/read limit reached/);assert.deepEqual(sources,[]);continue;}

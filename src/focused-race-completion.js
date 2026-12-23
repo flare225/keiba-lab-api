@@ -44,6 +44,18 @@ function additionalMainTargets(value,focus){
  if(targets.some(t=>!t||![11,12].includes(t.raceNo)||t.date>focus.date||t.date<jstDay(Date.parse(focus.expiresAt)-14*86400000)||key(t)===key(focus))||new Set(targets.map(t=>`${t.date}:${t.venue}:${t.raceNo}`)).size!==targets.length)throw Error('Preparation targets must be distinct main races in the reviewed focus window (14 days)');
  return targets;
 }
+
+// Explicitly retained past races are eligible only for the bounded outcome
+// lane. They never become preparation, prediction, or LOCK targets.
+export function additionalOutcomeTargets(value,focus){
+ if(value==null||value==='')return[];
+ const list=JSON.parse(value);
+ if(!Array.isArray(list)||!list.length||list.length>8)throw Error('Outcome retention requires one to eight explicit past races');
+ const targets=list.map(v=>focusedRaceTarget(JSON.stringify(v)));
+ if(targets.some(t=>!t||![11,12].includes(t.raceNo)||t.date>=focus.date||key(t)===key(focus))||
+   new Set(targets.map(key)).size!==targets.length)throw Error('Outcome targets must be distinct past main races');
+ return targets;
+}
 export function preparationRaceTargets(value,focus,stamp){
  return additionalMainTargets(value,focus).filter(t=>focusScheduleState(t,{cron:'*/3 * * * *'},stamp)==='active');
 }
@@ -111,7 +123,10 @@ export async function runFocusedScheduled(event,env,target,deps={}){
  // Explicitly promoted mains reuse the existing forecast/seal/outcome writers.
  // One forecast/seal target per tick and one source job remain the upper bound.
  const mains=additionalMainTargets(env.LAB_COMPLETION_MAIN_TARGETS,target);
- const outcomeTargets=[target,...mains].filter(t=>focusScheduleState(t,event,stamp)==='outcomes');
+ const retainedOutcomes=additionalOutcomeTargets(env.LAB_COMPLETION_OUTCOME_TARGETS,target);
+ const configuredKeys=[...mains,...retainedOutcomes].map(key);
+ if(new Set(configuredKeys).size!==configuredKeys.length)throw Error('Main and outcome targets must not overlap');
+ const outcomeTargets=[target,...mains,...retainedOutcomes].filter(t=>focusScheduleState(t,event,stamp)==='outcomes');
  const outcomes=outcomeTargets.length?()=> (deps.outcomes||collectFocusedOutcomes)(db,outcomeTargets[Math.floor(stamp/1080000)%outcomeTargets.length],{now}):null;
  if(!['active','outcomes'].includes(state))return{ok:true,status:state,focusRaceKey:key(target),externalRequests:0};
  const db=env.DB;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {focusedRaceTarget,focusScheduleState,preparationRaceTargets,collectFocusedRace,runFocusedScheduled,focusedStoredSources,prepareFocusedReviewedRoster} from '../src/focused-race-completion.js';
+import {focusedRaceTarget,focusScheduleState,preparationRaceTargets,additionalOutcomeTargets,collectFocusedRace,runFocusedScheduled,focusedStoredSources,prepareFocusedReviewedRoster} from '../src/focused-race-completion.js';
 import {scheduledAutomaticPrediction} from '../src/automatic-pre-race-prediction.js';
 import {scheduledSavedAutomaticSeal} from '../src/saved-automatic-seal-queue.js';
 import {recoverMissingPrograms} from '../src/program-recovery.js';
@@ -181,4 +181,39 @@ test('nearest main keeps the source slot through a shared wait and advances only
  lock.preRaceVerified=true;
  await runFocusedScheduled(sourceEvent,env,later,deps);
  assert.deepEqual(calls,['stored:福島','source:福島','stored:福島','source:福島','stored:京都','source:京都']);
+});
+
+
+test('new main focus retains only explicitly configured past races in the outcome lane',async()=>{
+ const focus={date:'2026-12-27',venue:'中山',raceNo:11,expiresAt:'2026-12-27T15:35:00+09:00'};
+ const main=[{date:'2026-12-26',venue:'中山',raceNo:11,expiresAt:'2026-12-26T15:40:00+09:00'}];
+ const past=[
+  {date:'2026-12-05',venue:'阪神',raceNo:11,expiresAt:'2026-12-05T23:59:59+09:00'},
+  {date:'2026-12-06',venue:'中京',raceNo:11,expiresAt:'2026-12-06T23:59:59+09:00'},
+  {date:'2026-12-12',venue:'中京',raceNo:11,expiresAt:'2026-12-12T15:45:00+09:00'},
+  {date:'2026-12-13',venue:'中山',raceNo:11,expiresAt:'2026-12-13T15:20:00+09:00'}
+ ];
+ const raceKey=t=>`${t.date}:${t.venue}:${t.raceNo}`;
+ const retained=additionalOutcomeTargets(JSON.stringify(past),focus);
+ assert.deepEqual(retained.map(raceKey),past.map(raceKey));
+ assert.throws(()=>additionalOutcomeTargets(JSON.stringify([focus]),focus));
+ assert.throws(()=>additionalOutcomeTargets(JSON.stringify([{...past[0],raceNo:10}]),focus));
+ assert.throws(()=>additionalOutcomeTargets(JSON.stringify([past[0],past[0]]),focus));
+ assert.throws(()=>additionalOutcomeTargets('[]',focus));
+ const stamp=Date.parse('2026-12-23T01:00:00Z'),seen=[];
+ const env={DB:{},LAB_FINISH_NEAREST_MAIN:'true',LAB_COMPLETION_MAIN_TARGETS:JSON.stringify(main),LAB_COMPLETION_OUTCOME_TARGETS:JSON.stringify(past)};
+ for(let i=0;i<4;i++){
+  const tick=stamp+i*18*60*1000;
+  await runFocusedScheduled({cron:'*/3 * * * *',scheduledTime:tick},env,focus,{
+   now:()=>tick,
+   readSeal:async()=>({available:true,locked:true,integrityVerified:true,preRaceVerified:true}),
+   coordinate:async(e,environment,options)=>options.jobs.results({}),
+   outcomes:async(_,selected)=>{seen.push(raceKey(selected));return{status:'cooldown',externalRequests:0}},
+   collect:()=>assert.fail('outcome-only work must not collect history'),
+   predict:()=>assert.fail('outcome-only work must not predict'),
+   seal:()=>assert.fail('outcome-only work must not create LOCKs')
+  });
+ }
+ assert.equal(new Set(seen).size,4);
+ assert.deepEqual(new Set(seen),new Set(past.map(raceKey)));
 });

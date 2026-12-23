@@ -46,7 +46,7 @@ import {learningSourceTrackPage} from './learning-source-track-page-v3.49.36.js'
 import {statusCacheKey,readStatusCache,writeStatusCache} from './status-read-cache.js';
 import {preRaceLockDispositionAudit} from './pre-race-lock-disposition-audit.js';
 import {readHistoryConflictAudit} from './history-conflict-audit.js';
-export const VERSION='3.49.65';
+export const VERSION='3.49.66';
 const historyInventories=new WeakMap();
 export default {
  async fetch(request,env,ctx){

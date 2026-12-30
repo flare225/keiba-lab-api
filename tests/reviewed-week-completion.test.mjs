@@ -101,6 +101,8 @@ test('an unpublished Saturday card does not block a ready Sunday forecast or cha
  const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
  const legacyEnv={...vars,LAB_COMPLETION_FOCUS:JSON.stringify({date:'2026-12-27',venue:'中山',raceNo:11,expiresAt:'2026-12-27T15:35:00+09:00'}),LAB_COMPLETION_MAIN_TARGETS:JSON.stringify([{date:'2026-12-26',venue:'中山',raceNo:11,expiresAt:'2026-12-26T15:40:00+09:00'}])};
  const focus=focusedRaceTarget(legacyEnv.LAB_COMPLETION_FOCUS), ready={ok:true,remainingHorses:0,unverifiedStoredHorses:0};
+ assert.equal(legacyEnv.LAB_COMPLETION_PREPARATION_TARGETS,'');
+ assert.equal(JSON.parse(legacyEnv.LAB_COMPLETION_OUTCOME_TARGETS).length,4);
  for(const [sat,sun,expected] of [
   ['missing',ready,['2026-12-27']],
   ['missing',{...ready,unverifiedStoredHorses:1},[]],

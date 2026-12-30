@@ -49,5 +49,5 @@ test('the target configuration remains explicitly bounded and does not schedule 
   assert.equal(focus.venue, '中山');
   assert.ok(mains.every(target => target.venue === '京都'));
   assert.ok(![focus, ...mains].some(target => target.venue === '大井'));
-  assert.equal(JSON.parse(config.vars.LAB_COMPLETION_PREPARATION_TARGETS).length, 0);
+  assert.equal(config.vars.LAB_COMPLETION_PREPARATION_TARGETS, '');
 });

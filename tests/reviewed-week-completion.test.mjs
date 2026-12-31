@@ -99,7 +99,7 @@ test('serial preparation passes a publication no-op to Sunday but stops on work 
 
 test('an unpublished Saturday card does not block a ready Sunday forecast or change the source target order',async()=>{
  const {vars}=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
- const legacyEnv={...vars,LAB_COMPLETION_FOCUS:JSON.stringify({date:'2026-12-27',venue:'中山',raceNo:11,expiresAt:'2026-12-27T15:35:00+09:00'}),LAB_COMPLETION_MAIN_TARGETS:JSON.stringify([{date:'2026-12-26',venue:'中山',raceNo:11,expiresAt:'2026-12-26T15:40:00+09:00'}])};
+ const legacyEnv={...vars,LAB_COMPLETION_FOCUS:JSON.stringify({date:'2026-12-27',venue:'中山',raceNo:11,expiresAt:'2026-12-27T15:35:00+09:00'}),LAB_COMPLETION_MAIN_TARGETS:JSON.stringify([{date:'2026-12-26',venue:'中山',raceNo:11,expiresAt:'2026-12-26T15:40:00+09:00'}]),LAB_COMPLETION_OUTCOME_TARGETS:JSON.stringify([{date:'2026-12-05',venue:'阪神',raceNo:11,expiresAt:'2026-12-05T23:59:59+09:00'},{date:'2026-12-06',venue:'中京',raceNo:11,expiresAt:'2026-12-06T23:59:59+09:00'},{date:'2026-12-12',venue:'中京',raceNo:11,expiresAt:'2026-12-12T15:45:00+09:00'},{date:'2026-12-13',venue:'中山',raceNo:11,expiresAt:'2026-12-13T15:20:00+09:00'}])};
  const focus=focusedRaceTarget(legacyEnv.LAB_COMPLETION_FOCUS), ready={ok:true,remainingHorses:0,unverifiedStoredHorses:0};
  assert.equal(legacyEnv.LAB_COMPLETION_PREPARATION_TARGETS,'');
  assert.equal(JSON.parse(legacyEnv.LAB_COMPLETION_OUTCOME_TARGETS).length,4);

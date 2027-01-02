@@ -37,7 +37,7 @@ test('release configuration keeps December mains and explicit historical outcome
  assert.equal(key(p),'2027-01-04:中山:11');
  assert.equal(p.expiresAt,'2027-01-04T06:40:00.000Z');
  assert.deepEqual(m,[
-  {date:'2027-01-04',venue:'京都',raceNo:11,expiresAt:'2027-01-04T15:45:00+09:00'}
+  {date:'2027-01-04',venue:'京都',raceNo:11,expiresAt:'2027-01-04T15:25:00+09:00'}
  ]);
  assert.deepEqual(JSON.parse(vars.LAB_COMPLETION_OUTCOME_TARGETS),[
   {date:'2026-12-05',venue:'阪神',raceNo:11,expiresAt:'2026-12-05T23:59:59+09:00'},

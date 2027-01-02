@@ -24,7 +24,9 @@ test('the January 4 Kyoto Kimpai is retained as the second explicit main target'
     { date: mains[0].date, venue: mains[0].venue, raceNo: mains[0].raceNo },
     { date: '2027-01-04', venue: '京都', raceNo: 11 },
   );
-  assert.equal(Date.parse(mains[0].expiresAt), Date.parse('2027-01-04T15:45:00+09:00'));
+  assert.equal(Date.parse(mains[0].expiresAt), Date.parse('2027-01-04T15:25:00+09:00'));
+  assert.equal(focusScheduleState(mains[0], { cron: '*/3 * * * *' }, Date.parse('2027-01-04T15:24:00+09:00')), 'active');
+  assert.equal(focusScheduleState(mains[0], { cron: '*/3 * * * *' }, Date.parse('2027-01-04T15:25:00+09:00')), 'outcomes');
 });
 
 test('past outcome retention preserves existing December targets and adds Hopeful/Arima only to the bounded outcome lane', () => {
